@@ -33,8 +33,10 @@
     let glProg = null;
     let glPosBuf = null;
     let glUvBuf = null;
+    let glUvVertBuf = null;
     let glIdxBuf = null;
     let glTex = null;
+    let glCapTex = null;
     let glUniformAlpha = null;
     let glUniformTex = null;
     let glMeshReady = false;
@@ -44,6 +46,7 @@
     const ROWS = 4;
     let posArr = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
     let uvArr = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+    let uvVertArr = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
 
     function initRenderer() {
       try {
@@ -95,6 +98,7 @@
             glUniformTex = gl.getUniformLocation(glProg, 'u_tex');
             glPosBuf = gl.createBuffer();
             glUvBuf = gl.createBuffer();
+            glUvVertBuf = gl.createBuffer();
             glIdxBuf = gl.createBuffer();
 
             // Static grid UVs and triangle indices (64 columns x 4 rows)
@@ -105,6 +109,8 @@
                 const u = c / COLS;
                 uvArr[pIdx] = u;
                 uvArr[pIdx + 1] = v;
+                uvVertArr[pIdx] = v;
+                uvVertArr[pIdx + 1] = u;
                 pIdx += 2;
               }
             }
@@ -118,6 +124,9 @@
                 indices.push(i0, i2, i1, i1, i2, i3);
               }
             }
+            gl.bindBuffer(gl.ARRAY_BUFFER, glUvVertBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, uvVertArr, gl.STATIC_DRAW);
+
             gl.bindBuffer(gl.ARRAY_BUFFER, glUvBuf);
             gl.bufferData(gl.ARRAY_BUFFER, uvArr, gl.STATIC_DRAW);
             const aUv = gl.getAttribLocation(glProg, 'a_uv');
@@ -199,27 +208,72 @@
       return edges;
     }
 
-    function drawFrameWebGL(edges, alpha, viewW, viewH) {
-      if (!gl || !glMeshReady || !glTex) return;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+    // Vertical GenieGeometry (90 deg rotation) for Quick Slider Capsule
+    function computeRowEdges(p, rect, target, expandsDown, elastic) {
+      const ty = target.y + target.height / 2;
+      const tMidX = target.x + target.width / 2;
+      const tLeft = tMidX - target.width / 2;
+      const tRight = tMidX + target.width / 2;
+      const H = rect.height;
+
+      const curve = easeHermite(clamp01(p / 0.5));
+      const slide = easeHermite(clamp01((p - 0.22) / 0.78));
+      const sNear = Math.max(0, expandsDown ? (rect.y - ty) : (ty - (rect.y + H)));
+      const a = sNear * (1 - curve);
+      const b = sNear + (H * 0.7) * curve;
+      const slideDist = (sNear + H) * slide;
+
+      function edgeAtDist(s) {
+        const sc = Math.max(0, s - slideDist);
+        const f = smoothStep(a, b, sc);
+        const left = tLeft + (rect.x - tLeft) * f;
+        const right = tRight + ((rect.x + rect.width) - tRight) * f;
+        const y = expandsDown ? (ty + sc) : (ty - sc);
+        return { y, left, right };
+      }
+
+      const sx = elastic ? elastic.sy : 1;
+      const sy = elastic ? elastic.sx : 1;
+      const anchorX = rect.x + rect.width / 2;
+      const anchorY = expandsDown ? rect.y : (rect.y + H);
+
+      const edges = new Array(COLS + 1);
+      for (let c = 0; c <= COLS; c++) {
+        const worldY = rect.y + (H * c) / COLS;
+        const dist = expandsDown ? (worldY - ty) : (ty - worldY);
+        const pt = edgeAtDist(dist);
+        edges[c] = {
+          y: anchorY + (pt.y - anchorY) * sy,
+          left: anchorX + (pt.left - anchorX) * sx,
+          right: anchorX + (pt.right - anchorX) * sx
+        };
+      }
+      return edges;
+    }
+
+    function drawWebGLMesh(edges, tex, isVertical, alpha, viewW, viewH) {
+      if (!gl || !glMeshReady || !tex) return;
 
       let idx = 0;
       for (let r = 0; r <= ROWS; r++) {
         const vr = r / ROWS;
         for (let c = 0; c <= COLS; c++) {
           const e = edges[c];
-          const py = e.top + (e.bot - e.top) * vr;
-          const ndcX = (e.x / viewW) * 2 - 1;
-          const ndcY = 1 - (py / viewH) * 2;
-          posArr[idx] = ndcX;
-          posArr[idx + 1] = ndcY;
+          const px = isVertical ? (e.left + (e.right - e.left) * vr) : e.x;
+          const py = isVertical ? e.y : (e.top + (e.bot - e.top) * vr);
+          posArr[idx] = (px / viewW) * 2 - 1;
+          posArr[idx + 1] = 1 - (py / viewH) * 2;
           idx += 2;
         }
       }
 
       gl.useProgram(glProg);
+
+      const aUv = gl.getAttribLocation(glProg, 'a_uv');
+      gl.bindBuffer(gl.ARRAY_BUFFER, isVertical ? glUvVertBuf : glUvBuf);
+      gl.enableVertexAttribArray(aUv);
+      gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
       gl.bindBuffer(gl.ARRAY_BUFFER, glPosBuf);
       gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.DYNAMIC_DRAW);
       const aPos = gl.getAttribLocation(glProg, 'a_pos');
@@ -227,7 +281,7 @@
       gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(glUniformTex, 0);
       gl.uniform1f(glUniformAlpha, alpha);
 
@@ -235,57 +289,94 @@
       gl.drawElements(gl.TRIANGLES, COLS * ROWS * 6, gl.UNSIGNED_SHORT, 0);
     }
 
-    function drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr) {
-      if (!ctx2d) return;
-      const strips = 186;
-      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    function drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr, isVertical) {
+      if (!ctx2d || !img) return;
+      const strips = isVertical ? 96 : 186;
+      ctx2d.save();
       ctx2d.globalAlpha = alpha;
 
-      const tx = target.x + target.width / 2;
-      const tMid = target.y + target.height / 2;
-      const tTop = tMid - target.height / 2;
-      const tBot = tMid + target.height / 2;
-      const W = rect.width;
-      const curve = easeHermite(clamp01(p / 0.5));
-      const slide = easeHermite(clamp01((p - 0.22) / 0.78));
-      const sNear = Math.max(0, panelOnRight ? (rect.x - tx) : (tx - (rect.x + W)));
-      const a = sNear * (1 - curve);
-      const b = sNear + (W * 0.7) * curve;
-      const slideDist = (sNear + W) * slide;
+      if (!isVertical) {
+        const tx = target.x + target.width / 2;
+        const tMid = target.y + target.height / 2;
+        const tTop = tMid - target.height / 2;
+        const tBot = tMid + target.height / 2;
+        const W = rect.width;
+        const curve = easeHermite(clamp01(p / 0.5));
+        const slide = easeHermite(clamp01((p - 0.22) / 0.78));
+        const sNear = Math.max(0, panelOnRight ? (rect.x - tx) : (tx - (rect.x + W)));
+        const a = sNear * (1 - curve);
+        const b = sNear + (W * 0.7) * curve;
+        const slideDist = (sNear + W) * slide;
 
-      const sx = elastic ? elastic.sx : 1;
-      const sy = elastic ? elastic.sy : 1;
-      const anchorX = panelOnRight ? rect.x : (rect.x + W);
-      const anchorY = rect.y + rect.height / 2;
+        const sx = elastic ? elastic.sx : 1;
+        const sy = elastic ? elastic.sy : 1;
+        const anchorX = panelOnRight ? rect.x : (rect.x + W);
+        const anchorY = rect.y + rect.height / 2;
 
-      for (let i = 0; i < strips; i++) {
-        const u0 = i / strips;
-        const u1 = (i + 1) / strips;
-        const wx0 = rect.x + u0 * W;
-        const wx1 = rect.x + u1 * W;
+        for (let i = 0; i < strips; i++) {
+          const u0 = i / strips;
+          const u1 = (i + 1) / strips;
+          const wx0 = rect.x + u0 * W;
+          const wx1 = rect.x + u1 * W;
+          const d0 = panelOnRight ? (wx0 - tx) : (tx - wx0);
+          const d1 = panelOnRight ? (wx1 - tx) : (tx - wx1);
+          const sc0 = Math.max(0, d0 - slideDist);
+          const sc1 = Math.max(0, d1 - slideDist);
+          const f0 = smoothStep(a, b, sc0);
+          const f1 = smoothStep(a, b, sc1);
+          const rx0 = anchorX + ((panelOnRight ? tx + sc0 : tx - sc0) - anchorX) * sx;
+          const rx1 = anchorX + ((panelOnRight ? tx + sc1 : tx - sc1) - anchorX) * sx;
+          const top = anchorY + ((tTop + (rect.y - tTop) * (f0 + f1) * 0.5) - anchorY) * sy;
+          const bot = anchorY + ((tBot + ((rect.y + rect.height) - tBot) * (f0 + f1) * 0.5) - anchorY) * sy;
+          const dx = Math.min(rx0, rx1);
+          const dw = Math.max(0.8, Math.abs(rx1 - rx0) + 0.6);
+          const dh = Math.max(0.5, bot - top);
+          const imgSx = u0 * img.naturalWidth;
+          const imgSw = Math.max(1, (u1 - u0) * img.naturalWidth + 0.5);
+          ctx2d.drawImage(img, imgSx, 0, imgSw, img.naturalHeight, dx, top, dw, dh);
+        }
+      } else {
+        const ty = target.y + target.height / 2;
+        const tMidX = target.x + target.width / 2;
+        const tLeft = tMidX - target.width / 2;
+        const tRight = tMidX + target.width / 2;
+        const H = rect.height;
+        const curve = easeHermite(clamp01(p / 0.5));
+        const slide = easeHermite(clamp01((p - 0.22) / 0.78));
+        const sNear = Math.max(0, panelOnRight ? (rect.y - ty) : (ty - (rect.y + H)));
+        const a = sNear * (1 - curve);
+        const b = sNear + (H * 0.7) * curve;
+        const slideDist = (sNear + H) * slide;
 
-        const d0 = panelOnRight ? (wx0 - tx) : (tx - wx0);
-        const d1 = panelOnRight ? (wx1 - tx) : (tx - wx1);
+        const sx = elastic ? elastic.sy : 1;
+        const sy = elastic ? elastic.sx : 1;
+        const anchorX = rect.x + rect.width / 2;
+        const anchorY = panelOnRight ? rect.y : (rect.y + H);
 
-        const sc0 = Math.max(0, d0 - slideDist);
-        const sc1 = Math.max(0, d1 - slideDist);
-        const f0 = smoothStep(a, b, sc0);
-        const f1 = smoothStep(a, b, sc1);
-
-        const rx0 = anchorX + ((panelOnRight ? tx + sc0 : tx - sc0) - anchorX) * sx;
-        const rx1 = anchorX + ((panelOnRight ? tx + sc1 : tx - sc1) - anchorX) * sx;
-        const top = anchorY + ((tTop + (rect.y - tTop) * (f0 + f1) * 0.5) - anchorY) * sy;
-        const bot = anchorY + ((tBot + ((rect.y + rect.height) - tBot) * (f0 + f1) * 0.5) - anchorY) * sy;
-
-        const dx = Math.min(rx0, rx1);
-        const dw = Math.max(0.8, Math.abs(rx1 - rx0) + 0.6);
-        const dh = Math.max(0.5, bot - top);
-        const imgSx = u0 * img.naturalWidth;
-        const imgSw = Math.max(1, (u1 - u0) * img.naturalWidth + 0.5);
-        ctx2d.drawImage(img, imgSx, 0, imgSw, img.naturalHeight, dx, top, dw, dh);
+        for (let i = 0; i < strips; i++) {
+          const u0 = i / strips;
+          const u1 = (i + 1) / strips;
+          const wy0 = rect.y + u0 * H;
+          const wy1 = rect.y + u1 * H;
+          const d0 = panelOnRight ? (wy0 - ty) : (ty - wy0);
+          const d1 = panelOnRight ? (wy1 - ty) : (ty - wy1);
+          const sc0 = Math.max(0, d0 - slideDist);
+          const sc1 = Math.max(0, d1 - slideDist);
+          const f0 = smoothStep(a, b, sc0);
+          const f1 = smoothStep(a, b, sc1);
+          const ry0 = anchorY + ((panelOnRight ? ty + sc0 : ty - sc0) - anchorY) * sy;
+          const ry1 = anchorY + ((panelOnRight ? ty + sc1 : ty - sc1) - anchorY) * sy;
+          const left = anchorX + ((tLeft + (rect.x - tLeft) * (f0 + f1) * 0.5) - anchorX) * sx;
+          const right = anchorX + ((tRight + ((rect.x + rect.width) - tRight) * (f0 + f1) * 0.5) - anchorX) * sx;
+          const dy = Math.min(ry0, ry1);
+          const dh = Math.max(0.8, Math.abs(ry1 - ry0) + 0.6);
+          const dw = Math.max(0.5, right - left);
+          const imgSy = u0 * img.naturalHeight;
+          const imgSh = Math.max(1, (u1 - u0) * img.naturalHeight + 0.5);
+          ctx2d.drawImage(img, 0, imgSy, img.naturalWidth, imgSh, left, dy, dw, dh);
+        }
       }
-      ctx2d.globalAlpha = 1;
+      ctx2d.restore();
     }
 
     let activeReqId = 0;
@@ -296,11 +387,9 @@
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      if (gl && glTex) {
-        try { gl.deleteTexture(glTex); } catch {}
-        glTex = null;
-      }
       if (gl) {
+        if (glTex) { try { gl.deleteTexture(glTex); } catch {} glTex = null; }
+        if (glCapTex) { try { gl.deleteTexture(glCapTex); } catch {} glCapTex = null; }
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
@@ -311,8 +400,20 @@
       canvas.height = 1;
     }
 
-    function renderStep(u, payload, img, viewW, viewH, dpr) {
-      const { rect, target, panelOnRight, direction } = payload;
+    function uploadGLTexture(image) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      return tex;
+    }
+
+    function renderStep(u, payload, img, capImg, viewW, viewH, dpr) {
+      const { rect, target, panelOnRight, direction, capsule } = payload;
       let p = 0;
       let alpha = 1;
       let elastic = null;
@@ -339,10 +440,22 @@
       }
 
       if (gl && glMeshReady && glTex) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         const edges = computeColumnEdges(p, rect, target, panelOnRight, elastic);
-        drawFrameWebGL(edges, alpha, viewW, viewH);
-      } else {
-        drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr);
+        drawWebGLMesh(edges, glTex, false, alpha, viewW, viewH);
+        if (capsule && glCapTex) {
+          const capEdges = computeRowEdges(p, capsule.rect, capsule.target, Boolean(capsule.expandsDown), elastic);
+          drawWebGLMesh(capEdges, glCapTex, true, alpha, viewW, viewH);
+        }
+      } else if (ctx2d) {
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr, false);
+        if (capsule && capImg) {
+          drawFrame2D(capImg, p, capsule.rect, capsule.target, Boolean(capsule.expandsDown), elastic, alpha, dpr, true);
+        }
       }
     }
 
@@ -351,7 +464,16 @@
       releaseResources();
     });
 
-    window.kacaAPI.onGeniePlay((payload) => {
+    function loadImage(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
+    window.kacaAPI.onGeniePlay(async (payload) => {
       if (!payload || !payload.dataUrl) {
         window.kacaAPI.genieFinished(payload ? payload.reqId : 0);
         return;
@@ -363,8 +485,12 @@
         rafId = null;
       }
 
-      const img = new Image();
-      img.onload = () => {
+      try {
+        const hasCapsule = Boolean(payload.capsule && payload.capsule.dataUrl);
+        const [img, capImg] = await Promise.all([
+          loadImage(payload.dataUrl),
+          hasCapsule ? loadImage(payload.capsule.dataUrl).catch(() => null) : Promise.resolve(null)
+        ]);
         if (activeReqId !== payload.reqId) return;
 
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -374,21 +500,16 @@
         canvas.height = Math.round(viewH * dpr);
 
         if (gl && glMeshReady) {
-          if (glTex) {
-            try { gl.deleteTexture(glTex); } catch {}
+          if (glTex) { try { gl.deleteTexture(glTex); } catch {} }
+          if (glCapTex) { try { gl.deleteTexture(glCapTex); } catch {} glCapTex = null; }
+          glTex = uploadGLTexture(img);
+          if (capImg) {
+            glCapTex = uploadGLTexture(capImg);
           }
-          glTex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, glTex);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
         }
 
         // Draw first frame immediately before revealing overlay window
-        renderStep(0, payload, img, viewW, viewH, dpr);
+        renderStep(0, payload, img, capImg, viewW, viewH, dpr);
         window.kacaAPI.genieStarted(payload.reqId);
 
         const duration = Math.max(120, Number(payload.duration) || 380);
@@ -397,7 +518,7 @@
         function tick(now) {
           if (activeReqId !== payload.reqId) return;
           const u = clamp01((now - startTs) / duration);
-          renderStep(u, payload, img, viewW, viewH, dpr);
+          renderStep(u, payload, img, capImg, viewW, viewH, dpr);
           if (u < 1) {
             rafId = requestAnimationFrame(tick);
           } else {
@@ -412,16 +533,12 @@
         }
 
         rafId = requestAnimationFrame(tick);
-      };
-
-      img.onerror = () => {
+      } catch {
         if (activeReqId === payload.reqId) {
           releaseResources();
           window.kacaAPI.genieFinished(payload.reqId);
         }
-      };
-
-      img.src = payload.dataUrl;
+      }
     });
   </script>
 </body>

@@ -1011,17 +1011,88 @@ function genieTargetScreenRect() {
   };
 }
 
-function computeGenieOverlayBounds(hubRect, targetRect) {
+function genieCapsuleTargetScreenRect(capR) {
+  if (!capR || !mascotWindow || mascotWindow.isDestroyed() || !mascotWindow.isVisible()) {
+    return null;
+  }
+  const s = Number(prefs['mascot.scale']) || 1.0;
+  const box = mascotVisualBox();
+  const cx = box.x + 62 * s;
+  const cy = capsuleRect.growsUp ? (box.y + 38 * s) : (box.y + 118 * s);
+  return {
+    x: cx - 14 * s,
+    y: cy - 1,
+    width: 28 * s,
+    height: 2
+  };
+}
+
+function computeGenieOverlayBounds(rects) {
+  const valid = rects.filter(Boolean);
   const pad = 24;
-  const minX = Math.floor(Math.min(hubRect.x, targetRect.x) - pad);
-  const minY = Math.floor(Math.min(hubRect.y, targetRect.y) - pad);
-  const maxX = Math.ceil(Math.max(hubRect.x + hubRect.width, targetRect.x + targetRect.width) + pad);
-  const maxY = Math.ceil(Math.max(hubRect.y + hubRect.height, targetRect.y + targetRect.height) + pad);
+  const minX = Math.floor(Math.min(...valid.map(r => r.x)) - pad);
+  const minY = Math.floor(Math.min(...valid.map(r => r.y)) - pad);
+  const maxX = Math.ceil(Math.max(...valid.map(r => r.x + r.width)) + pad);
+  const maxY = Math.ceil(Math.max(...valid.map(r => r.y + r.height)) + pad);
   return {
     x: minX,
     y: minY,
     width: Math.max(10, maxX - minX),
     height: Math.max(10, maxY - minY)
+  };
+}
+
+async function captureGenieSnapshots() {
+  const cr = cardScreenRect();
+  let hubDataUrl = '';
+  try {
+    const snap = await hubWindow.webContents.capturePage({
+      x: Math.max(0, cr.x - hubWinBounds.x),
+      y: Math.max(0, cr.y - hubView.y),
+      width: cr.width,
+      height: cr.height
+    });
+    if (snap && !snap.isEmpty()) {
+      hubDataUrl = snap.toDataURL();
+    }
+  } catch {}
+
+  const capR = capsuleScreenRect();
+  let capDataUrl = '';
+  if (capR) {
+    try {
+      const capSnap = await hubWindow.webContents.capturePage({
+        x: Math.max(0, capR.x - hubWinBounds.x),
+        y: Math.max(0, capR.y - hubView.y),
+        width: capR.width,
+        height: capR.height
+      });
+      if (capSnap && !capSnap.isEmpty()) {
+        capDataUrl = capSnap.toDataURL();
+      }
+    } catch {}
+  }
+
+  return { cr, hubDataUrl, capR, capDataUrl };
+}
+
+function buildGenieCapsulePayload(capR, capDataUrl, capTarget, ovBounds) {
+  if (!capR || !capDataUrl || !capTarget) return null;
+  return {
+    dataUrl: capDataUrl,
+    rect: {
+      x: capR.x - ovBounds.x,
+      y: capR.y - ovBounds.y,
+      width: capR.width,
+      height: capR.height
+    },
+    target: {
+      x: capTarget.x - ovBounds.x,
+      y: capTarget.y - ovBounds.y,
+      width: capTarget.width,
+      height: capTarget.height
+    },
+    expandsDown: !capsuleRect.growsUp
   };
 }
 
@@ -1039,7 +1110,7 @@ function cancelGenieAnimation() {
   }
 }
 
-function waitForHubPrepared(tab, expanded, growsUp) {
+function waitForHubPrepared(tab, expanded, growsUp, useGenie) {
   return new Promise((resolve) => {
     const reqId = ++genieSeq;
     const timer = setTimeout(() => {
@@ -1052,7 +1123,7 @@ function waitForHubPrepared(tab, expanded, growsUp) {
       clearTimeout(timer);
       resolve();
     });
-    sendToHub('hub:prepare-open', { tab, expanded, growsUp, reqId });
+    sendToHub('hub:prepare-open', { tab, expanded, growsUp, useGenie: Boolean(useGenie), reqId });
   });
 }
 
@@ -1102,6 +1173,7 @@ async function openHub(targetTab) {
       tab: hubState.tab,
       expanded: hubState.expanded,
       growsUp: hubState.growsUp,
+      useGenie: false,
       reqId: 0
     });
     hubWindow.setOpacity(1);
@@ -1124,25 +1196,12 @@ async function openHub(targetTab) {
   if (!hubWindow.isVisible()) {
     hubWindow.showInactive();
   }
-  await waitForHubPrepared(hubState.tab, hubState.expanded, hubState.growsUp);
+  await waitForHubPrepared(hubState.tab, hubState.expanded, hubState.growsUp, true);
   if (!hubWindow || hubWindow.isDestroyed() || !hubState.isOpening) return;
 
-  const cr = cardScreenRect();
-  let imgDataUrl = '';
-  try {
-    const snap = await hubWindow.webContents.capturePage({
-      x: Math.max(0, cr.x - hubWinBounds.x),
-      y: Math.max(0, cr.y - hubView.y),
-      width: cr.width,
-      height: cr.height
-    });
-    if (snap && !snap.isEmpty()) {
-      imgDataUrl = snap.toDataURL();
-    }
-  } catch {}
-
+  const { cr, hubDataUrl, capR, capDataUrl } = await captureGenieSnapshots();
   const targetRect = genieTargetScreenRect();
-  if (!imgDataUrl || !targetRect || !genieWindow || genieWindow.isDestroyed()) {
+  if (!hubDataUrl || !targetRect || !genieWindow || genieWindow.isDestroyed()) {
     hubWindow.setOpacity(1);
     hubWindow.focus();
     sendToHub('hub:open', { tab: hubState.tab, expanded: hubState.expanded });
@@ -1153,7 +1212,8 @@ async function openHub(targetTab) {
     return;
   }
 
-  const ovBounds = computeGenieOverlayBounds(cr, targetRect);
+  const capTarget = genieCapsuleTargetScreenRect(capR);
+  const ovBounds = computeGenieOverlayBounds([cr, targetRect, capR, capTarget]);
   setWindowBoundsLocked(genieWindow, ovBounds.x, ovBounds.y, ovBounds.width, ovBounds.height);
 
   const reqId = ++genieSeq;
@@ -1200,7 +1260,7 @@ async function openHub(targetTab) {
 
   sendToGenie('genie:play', {
     reqId,
-    dataUrl: imgDataUrl,
+    dataUrl: hubDataUrl,
     overlayWidth: ovBounds.width,
     overlayHeight: ovBounds.height,
     rect: {
@@ -1215,6 +1275,7 @@ async function openHub(targetTab) {
       width: targetRect.width,
       height: targetRect.height
     },
+    capsule: buildGenieCapsulePayload(capR, capDataUrl, capTarget, ovBounds),
     panelOnRight: hubState.opensToRight,
     direction: 'open',
     duration: 410
@@ -1253,22 +1314,9 @@ async function closeHub() {
     createGenieWindow();
   }
 
-  const cr = cardScreenRect();
-  let imgDataUrl = '';
-  try {
-    const snap = await hubWindow.webContents.capturePage({
-      x: Math.max(0, cr.x - hubWinBounds.x),
-      y: Math.max(0, cr.y - hubView.y),
-      width: cr.width,
-      height: cr.height
-    });
-    if (snap && !snap.isEmpty()) {
-      imgDataUrl = snap.toDataURL();
-    }
-  } catch {}
-
+  const { cr, hubDataUrl, capR, capDataUrl } = await captureGenieSnapshots();
   const targetRect = genieTargetScreenRect();
-  if (!imgDataUrl || !targetRect || !genieWindow || genieWindow.isDestroyed()) {
+  if (!hubDataUrl || !targetRect || !genieWindow || genieWindow.isDestroyed()) {
     hubState.isOpen = false;
     hubState.isClosing = false;
     hubWindow.hide();
@@ -1277,7 +1325,8 @@ async function closeHub() {
     return;
   }
 
-  const ovBounds = computeGenieOverlayBounds(cr, targetRect);
+  const capTarget = genieCapsuleTargetScreenRect(capR);
+  const ovBounds = computeGenieOverlayBounds([cr, targetRect, capR, capTarget]);
   setWindowBoundsLocked(genieWindow, ovBounds.x, ovBounds.y, ovBounds.width, ovBounds.height);
 
   const reqId = ++genieSeq;
@@ -1306,7 +1355,11 @@ async function closeHub() {
       genieWindow.setAlwaysOnTop(true, 'pop-up-menu', 2);
     }
     enforceMascotTopmost();
-    sendToHub('hub:close', { useGenie: true });
+    setTimeout(() => {
+      if (hubWindow && !hubWindow.isDestroyed() && activeGenieReqId === reqId) {
+        try { hubWindow.hide(); } catch {}
+      }
+    }, 18);
     setTimeout(() => {
       if (mascotWindow && !mascotWindow.isDestroyed() && mascotWindow.isVisible()) {
         sendToMascot('mascot:squish');
@@ -1327,7 +1380,7 @@ async function closeHub() {
 
   sendToGenie('genie:play', {
     reqId,
-    dataUrl: imgDataUrl,
+    dataUrl: hubDataUrl,
     overlayWidth: ovBounds.width,
     overlayHeight: ovBounds.height,
     rect: {
@@ -1342,6 +1395,7 @@ async function closeHub() {
       width: targetRect.width,
       height: targetRect.height
     },
+    capsule: buildGenieCapsulePayload(capR, capDataUrl, capTarget, ovBounds),
     panelOnRight: hubState.opensToRight,
     direction: 'close',
     duration: 350

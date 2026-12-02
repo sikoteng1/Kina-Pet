@@ -3235,11 +3235,11 @@ window.addEventListener('keydown', (e) => {
 // ------------------------------------------------------------
 //  Persiapan Tampilan Hub Sebelum Genie Overlay Mengambil Snapshot
 // ------------------------------------------------------------
-window.kacaAPI.onHubPrepareOpen(({ tab, expanded, reqId }) => {
+window.kacaAPI.onHubPrepareOpen(({ tab, expanded, useGenie, reqId }) => {
   activeTab = tab || activeTab;
   if (Array.isArray(expanded)) expandedTabs = new Set(expanded);
   hubCard.style.opacity = '1';
-  capsuleAnimPhase = 'closing';
+  capsuleAnimPhase = useGenie ? 'open' : 'closing';
   updatePagerLayout(true);
 
   if (reqId) {
