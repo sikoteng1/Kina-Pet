@@ -1289,3 +1289,129 @@ html, body {
   font-size: 12.5px;
   padding: 3px 0;
 }
+
+/* ------------------------------------------------------------
+   Quick Slider Capsule (Volume & Brightness di samping Kina)
+   ------------------------------------------------------------ */
+#quickCapsule {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 96px;
+  height: 160px;
+  padding: 12px 11px 10px;
+  background: var(--card-bg);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  will-change: transform, opacity;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+#quickCapsule.no-anim {
+  transition: none !important;
+}
+#quickCapsule.hidden {
+  display: none;
+}
+.qc-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.qc-track {
+  position: relative;
+  width: 30px;
+  flex: 1;
+  background: var(--row-bg);
+  border-radius: 13px;
+  overflow: hidden;
+  cursor: ns-resize;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.qc-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  border-radius: 10px;
+  transition: height 0.05s linear;
+  pointer-events: none;
+}
+.qc-fill-bri {
+  background: linear-gradient(180deg, #FFD60A 0%, #FF9F0A 100%);
+}
+.qc-fill-vol {
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--accent) 100%);
+}
+.qc-track.dragging .qc-fill {
+  transition: none;
+}
+.qc-track.muted .qc-fill-vol {
+  opacity: 0.32;
+}
+.qc-pct {
+  position: relative;
+  z-index: 2;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  margin-bottom: 5px;
+  pointer-events: none;
+}
+.qc-icon {
+  width: 24px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  border-radius: 6px;
+  cursor: default;
+  flex-shrink: 0;
+}
+.qc-icon-btn {
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+.qc-icon-btn:hover {
+  background: var(--row-hover);
+}
+.qc-icon-btn:active {
+  transform: scale(0.9);
+}
+
+/* Auto-Updater Progress Bar di Pengaturan */
+.upd-progress-wrap {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--row-bg);
+  overflow: hidden;
+  display: none;
+}
+.upd-progress-wrap.active {
+  display: block;
+}
+.upd-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width 0.16s ease;
+}

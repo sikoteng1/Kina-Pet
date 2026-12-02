@@ -57,13 +57,21 @@ let activeTab = 'control';
 let expandedTabs = new Set();
 let swipeBlocked = false;
 const pageAnims = new Map();
-let hubLayout = { growsUp: false, anchorTop: 6, anchorBottom: 600, viewH: 900 };
+let hubLayout = {
+  growsUp: false,
+  anchorTop: 6,
+  anchorBottom: 600,
+  viewH: 900,
+  cardLeftLocal: 0,
+  capsule: { enabled: false, xLocal: 0, yLocal: 0, width: 96, height: 160, growsUp: false }
+};
 
 const audioEngine = new AmbientAudioEngine();
 
 const hubRoot = document.getElementById('hubRoot');
 const hubCard = document.getElementById('hubCard');
 const pagerViewport = document.getElementById('pagerViewport');
+const quickCapsule = document.getElementById('quickCapsule');
 
 // ------------------------------------------------------------
 //  Warna & Tema Dinamis
@@ -132,6 +140,34 @@ function cardYFor(h) {
   return Math.round(Math.max(6, Math.min(base, hubLayout.viewH - h - 6)));
 }
 
+let capsuleAnimPhase = 'open'; // 'open' | 'closing'
+
+function applyQuickCapsuleLayout(instant = false) {
+  if (!quickCapsule) return;
+  const cap = hubLayout.capsule;
+  if (!cap || !cap.enabled) {
+    quickCapsule.classList.add('hidden');
+    return;
+  }
+  quickCapsule.classList.remove('hidden');
+  if (instant) {
+    quickCapsule.classList.add('no-anim');
+  }
+  quickCapsule.style.transformOrigin = cap.growsUp ? 'bottom center' : 'top center';
+  if (capsuleAnimPhase === 'closing') {
+    const dy = cap.growsUp ? 12 : -12;
+    quickCapsule.style.transform = `translate3d(${cap.xLocal}px, ${cap.yLocal + dy}px, 0) scale(0.84, 0.16)`;
+    quickCapsule.style.opacity = '0';
+  } else {
+    quickCapsule.style.transform = `translate3d(${cap.xLocal}px, ${cap.yLocal}px, 0) scale(1, 1)`;
+    quickCapsule.style.opacity = '1';
+  }
+  if (instant) {
+    void quickCapsule.offsetHeight;
+    quickCapsule.classList.remove('no-anim');
+  }
+}
+
 function applyCardGeometry(instant = false) {
   const isExp = expandedTabs.has(activeTab);
   const contentH = contentHeightFor(activeTab, isExp);
@@ -142,11 +178,12 @@ function applyCardGeometry(instant = false) {
   }
   hubCard.style.height = cardH + 'px';
   pagerViewport.style.height = contentH + 'px';
-  hubCard.style.transform = `translate3d(0, ${cardYFor(cardH)}px, 0)`;
+  hubCard.style.transform = `translate3d(${hubLayout.cardLeftLocal || 0}px, ${cardYFor(cardH)}px, 0)`;
   if (instant) {
     void hubCard.offsetHeight;
     hubCard.classList.remove('no-anim');
   }
+  applyQuickCapsuleLayout(instant);
 }
 
 function cancelPageAnim(tabId) {
@@ -421,6 +458,33 @@ function renderControlTab() {
   if (!isDraggingBri) {
     document.getElementById('ctrlBriSlider').value = ctrlState.brightness;
   }
+  renderQuickCapsuleValues();
+}
+
+function renderQuickCapsuleValues() {
+  const briFill = document.getElementById('qcBriFill');
+  const briPct = document.getElementById('qcBriPct');
+  const briTrack = document.getElementById('qcBriTrack');
+  const briIcon = document.getElementById('qcBriIcon');
+  const volFill = document.getElementById('qcVolFill');
+  const volPct = document.getElementById('qcVolPct');
+  const volTrack = document.getElementById('qcVolTrack');
+  const volIcon = document.getElementById('qcVolIcon');
+  if (!briFill || !volFill) return;
+
+  const b = Math.max(0, Math.min(100, parseInt(ctrlState.brightness, 10) || 0));
+  briFill.style.height = `${b}%`;
+  briPct.textContent = `${b}`;
+  briTrack.setAttribute('aria-valuenow', String(b));
+  briIcon.textContent = b <= 25 ? '🔅' : '☀️';
+
+  const v = Math.max(0, Math.min(100, parseInt(ctrlState.volume, 10) || 0));
+  const effVol = ctrlState.muted ? 0 : v;
+  volFill.style.height = `${v}%`;
+  volPct.textContent = ctrlState.muted ? 'Bisu' : `${v}`;
+  volTrack.classList.toggle('muted', Boolean(ctrlState.muted));
+  volTrack.setAttribute('aria-valuenow', String(v));
+  volIcon.textContent = (ctrlState.muted || effVol === 0) ? '🔇' : (effVol < 45 ? '🔉' : '🔊');
 }
 
 window.kacaAPI.onControlUpdated((st) => {
@@ -462,6 +526,7 @@ volSlider.addEventListener('input', (e) => {
   if (v > 0) ctrlState.muted = false;
   document.getElementById('ctrlVolPct').textContent = `${v}%`;
   document.getElementById('ctrlMuteBtn').textContent = v === 0 ? '🔇' : (v < 45 ? '🔉' : '🔊');
+  renderQuickCapsuleValues();
   window.kacaAPI.sendControlCmd('VOL:' + v);
 });
 
@@ -477,8 +542,90 @@ briSlider.addEventListener('input', (e) => {
   const b = parseInt(e.target.value, 10) || 80;
   ctrlState.brightness = b;
   document.getElementById('ctrlBriPct').textContent = `${b}%`;
+  renderQuickCapsuleValues();
   window.kacaAPI.sendControlCmd('BRI:' + b);
 });
+
+// Sinkronisasi Quick Slider Capsule (Volume & Brightness di samping Kina)
+function bindQuickSliderTrack(trackId, onValue, onEnd) {
+  const track = document.getElementById(trackId);
+  if (!track) return;
+  let activePid = null;
+
+  const pctFromClientY = (clientY) => {
+    const r = track.getBoundingClientRect();
+    if (!r.height) return 0;
+    const ratio = 1 - (clientY - r.top) / r.height;
+    return Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+  };
+
+  track.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    activePid = e.pointerId;
+    track.classList.add('dragging');
+    try { track.setPointerCapture(e.pointerId); } catch {}
+    window.kacaAPI.setCapsuleDrag(true);
+    onValue(pctFromClientY(e.clientY), true);
+  });
+
+  track.addEventListener('pointermove', (e) => {
+    if (activePid !== e.pointerId) return;
+    onValue(pctFromClientY(e.clientY), false);
+  });
+
+  const finishDrag = (e) => {
+    if (activePid !== e.pointerId) return;
+    activePid = null;
+    track.classList.remove('dragging');
+    try { track.releasePointerCapture(e.pointerId); } catch {}
+    window.kacaAPI.setCapsuleDrag(false);
+    if (onEnd) onEnd();
+  };
+  track.addEventListener('pointerup', finishDrag);
+  track.addEventListener('pointercancel', finishDrag);
+
+  track.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const cur = parseInt(track.getAttribute('aria-valuenow'), 10) || 0;
+    const step = e.deltaY < 0 ? 4 : -4;
+    const next = Math.max(0, Math.min(100, cur + step));
+    onValue(next, false);
+  }, { passive: false });
+}
+
+bindQuickSliderTrack('qcBriTrack', (b, isStart) => {
+  if (isStart) isDraggingBri = true;
+  ctrlState.brightness = b;
+  renderControlTab();
+  window.kacaAPI.sendControlCmd('BRI:' + b);
+}, () => {
+  isDraggingBri = false;
+  const b = parseInt(ctrlState.brightness, 10) || 80;
+  if (b >= 80) window.kacaAPI.triggerMascotAction({ type: 'ctrl_bright_high' });
+  else if (b <= 25) window.kacaAPI.triggerMascotAction({ type: 'ctrl_bright_low' });
+});
+
+bindQuickSliderTrack('qcVolTrack', (v, isStart) => {
+  if (isStart) isDraggingVol = true;
+  ctrlState.volume = v;
+  if (v > 0) ctrlState.muted = false;
+  renderControlTab();
+  window.kacaAPI.sendControlCmd('VOL:' + v);
+}, () => {
+  isDraggingVol = false;
+  window.kacaAPI.triggerMascotAction({ type: 'ctrl_vol' });
+});
+
+const qcVolIconBtn = document.getElementById('qcVolIcon');
+if (qcVolIconBtn) {
+  qcVolIconBtn.addEventListener('click', () => {
+    ctrlState.muted = !ctrlState.muted;
+    renderControlTab();
+    window.kacaAPI.sendControlCmd('MUTE:TOGGLE');
+    window.kacaAPI.triggerMascotAction({ type: 'ctrl_vol' });
+  });
+}
 
 // ============================================================
 //  1. MODUL MUSIK (Terhubung ke Windows SMTC: YouTube Music, Spotify, Browser, dll.)
@@ -2730,6 +2877,8 @@ function renderSettingsTab() {
   document.getElementById('setGenieToggle').checked = Boolean(prefs['anim.genie']);
   document.getElementById('setAgyToggle').checked = prefs['agy.react'] !== false;
   document.getElementById('setMascotVisToggle').checked = Boolean(prefs['mascot.visible']);
+  const qsToggle = document.getElementById('setQuickSlidersToggle');
+  if (qsToggle) qsToggle.checked = prefs['hub.quickSliders'] !== false;
 
   const curScale = String(prefs['mascot.scale'] || 1);
   document.querySelectorAll('[data-scale]').forEach(btn => {
@@ -2830,6 +2979,68 @@ document.getElementById('setAgyToggle').addEventListener('change', async (e) => 
 document.getElementById('setMascotVisToggle').addEventListener('change', async (e) => {
   await window.kacaAPI.setMascotVisible(e.target.checked);
 });
+const qsToggleEl = document.getElementById('setQuickSlidersToggle');
+if (qsToggleEl) {
+  qsToggleEl.addEventListener('change', async (e) => {
+    prefs = await window.kacaAPI.setPref('hub.quickSliders', e.target.checked);
+  });
+}
+
+// Auto-Updater UI (STD-01)
+const updVersionTag = document.getElementById('updVersionTag');
+const updStatusText = document.getElementById('updStatusText');
+const updProgressWrap = document.getElementById('updProgressWrap');
+const updProgressBar = document.getElementById('updProgressBar');
+const updCheckBtn = document.getElementById('updCheckBtn');
+const updInstallBtn = document.getElementById('updInstallBtn');
+const updCancelBtn = document.getElementById('updCancelBtn');
+
+function renderUpdaterStatus(st) {
+  if (!st || !updStatusText) return;
+  if (updVersionTag && st.currentVersion) {
+    updVersionTag.textContent = `v${st.currentVersion}`;
+  }
+  if (st.message) {
+    updStatusText.textContent = st.message;
+  }
+  const busy = st.stage === 'downloading' || st.stage === 'validating' || st.stage === 'installing';
+  const checking = st.stage === 'checking';
+  if (updProgressWrap && updProgressBar) {
+    updProgressWrap.classList.toggle('active', busy);
+    updProgressBar.style.width = `${Math.max(0, Math.min(100, Number(st.percent) || 0))}%`;
+  }
+  if (updCheckBtn) {
+    updCheckBtn.disabled = busy || checking;
+    updCheckBtn.style.display = busy ? 'none' : '';
+  }
+  if (updInstallBtn) {
+    updInstallBtn.style.display = st.stage === 'available' ? '' : 'none';
+    updInstallBtn.textContent = st.latestVersion ? `Perbarui ke v${st.latestVersion}` : 'Perbarui Sekarang';
+  }
+  if (updCancelBtn) {
+    updCancelBtn.style.display = st.stage === 'downloading' ? '' : 'none';
+  }
+}
+
+window.kacaAPI.onUpdaterStatus((st) => renderUpdaterStatus(st));
+if (updCheckBtn) {
+  updCheckBtn.addEventListener('click', async () => {
+    const st = await window.kacaAPI.checkForUpdates();
+    renderUpdaterStatus(st);
+  });
+}
+if (updInstallBtn) {
+  updInstallBtn.addEventListener('click', async () => {
+    const st = await window.kacaAPI.installUpdate();
+    renderUpdaterStatus(st);
+  });
+}
+if (updCancelBtn) {
+  updCancelBtn.addEventListener('click', async () => {
+    const st = await window.kacaAPI.cancelUpdate();
+    renderUpdaterStatus(st);
+  });
+}
 document.querySelectorAll('[data-scale]').forEach(btn => {
   btn.addEventListener('click', async () => {
     const s = parseFloat(btn.getAttribute('data-scale'));
@@ -3027,6 +3238,8 @@ window.addEventListener('keydown', (e) => {
 window.kacaAPI.onHubPrepareOpen(({ tab, expanded, reqId }) => {
   activeTab = tab || activeTab;
   if (Array.isArray(expanded)) expandedTabs = new Set(expanded);
+  hubCard.style.opacity = '1';
+  capsuleAnimPhase = 'closing';
   updatePagerLayout(true);
 
   if (reqId) {
@@ -3041,11 +3254,17 @@ window.kacaAPI.onHubPrepareOpen(({ tab, expanded, reqId }) => {
 window.kacaAPI.onHubOpen(({ tab, expanded }) => {
   activeTab = tab || activeTab;
   if (Array.isArray(expanded)) expandedTabs = new Set(expanded);
-  updatePagerLayout(true);
+  hubCard.style.opacity = '1';
+  capsuleAnimPhase = 'open';
+  updatePagerLayout(false);
 });
 
-window.kacaAPI.onHubClose(() => {
-  // Penutupan visual ditangani langsung oleh Genie Overlay
+window.kacaAPI.onHubClose((d) => {
+  if (d && d.useGenie) {
+    hubCard.style.opacity = '0';
+  }
+  capsuleAnimPhase = 'closing';
+  applyQuickCapsuleLayout(false);
 });
 
 window.kacaAPI.onHubLayoutMeta((d) => {
@@ -3054,7 +3273,9 @@ window.kacaAPI.onHubLayoutMeta((d) => {
       growsUp: Boolean(d.growsUp),
       anchorTop: Number(d.anchorTopLocal) || 6,
       anchorBottom: Number(d.anchorBottomLocal) || 600,
-      viewH: Number(d.viewH)
+      viewH: Number(d.viewH),
+      cardLeftLocal: Number(d.cardLeftLocal) || 0,
+      capsule: d.capsule || { enabled: false, xLocal: 0, yLocal: 0, width: 96, height: 160, growsUp: Boolean(d.growsUp) }
     };
     applyCardGeometry(Boolean(d.instant));
   }
@@ -3162,6 +3383,7 @@ async function bootstrap() {
   refreshShelf();
   renderSettingsTab();
   updatePagerLayout();
+  window.kacaAPI.getUpdaterInfo().then(st => renderUpdaterStatus(st)).catch(() => {});
 }
 
 window.kacaAPI.onPrefsUpdated((newPrefs) => {

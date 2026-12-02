@@ -591,6 +591,10 @@
                 <span>Tampilkan Kina di layar</span>
                 <input type="checkbox" id="setMascotVisToggle" checked />
               </label>
+              <label class="setting-row">
+                <span>Tampilkan Quick Slider di samping Kina</span>
+                <input type="checkbox" id="setQuickSlidersToggle" checked />
+              </label>
               <div class="setting-row">
                 <span>Ukuran Kina</span>
                 <div class="mode-segmented" style="width:165px;height:26px;">
@@ -632,6 +636,23 @@
               <span id="setCityCurrent" style="font-size:11px;color:var(--sub-text);">Tekan Enter untuk menyimpan. Sekarang: Jakarta</span>
             </div>
 
+            <!-- Pembaruan (Auto-Updater STD-01) -->
+            <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div class="section-title">🔄 Pembaruan</div>
+                <span id="updVersionTag" style="font-size:11px;color:var(--sub-text);font-weight:600;">v1.0.2</span>
+              </div>
+              <div id="updStatusText" style="font-size:11.5px;color:var(--sub-text);line-height:1.35;">Cek pembaruan modul &amp; installer langsung dari GitHub.</div>
+              <div class="upd-progress-wrap" id="updProgressWrap">
+                <div class="upd-progress-bar" id="updProgressBar"></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="pill-btn soft" id="updCheckBtn" style="flex:1;min-width:110px;">Cek Pembaruan</button>
+                <button class="pill-btn" id="updInstallBtn" style="flex:1;min-width:120px;display:none;">Perbarui Sekarang</button>
+                <button class="pill-btn soft" id="updCancelBtn" style="display:none;color:var(--red);">Batal</button>
+              </div>
+            </div>
+
             <!-- Pintasan -->
             <div class="card-box" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
               <div class="section-title">⌨ Pintasan</div>
@@ -657,6 +678,24 @@
         <button id="nextPageBtn" class="circle-btn" title="Berikutnya (Alt+→)">→</button>
       </div>
 
+    </div>
+
+    <!-- Quick Slider Capsule (Brightness & Volume di samping Kina) -->
+    <div id="quickCapsule" class="quick-capsule hidden swipe-block" aria-label="Kontrol Cepat Kecerahan & Volume">
+      <div class="qc-col">
+        <div class="qc-track" id="qcBriTrack" role="slider" aria-label="Kecerahan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80">
+          <div class="qc-fill qc-fill-bri" id="qcBriFill"></div>
+          <span class="qc-pct" id="qcBriPct">80</span>
+        </div>
+        <div class="qc-icon" id="qcBriIcon" title="Kecerahan Layar">☀️</div>
+      </div>
+      <div class="qc-col">
+        <div class="qc-track" id="qcVolTrack" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+          <div class="qc-fill qc-fill-vol" id="qcVolFill"></div>
+          <span class="qc-pct" id="qcVolPct">50</span>
+        </div>
+        <div class="qc-icon qc-icon-btn" id="qcVolIcon" title="Klik untuk Bisu / Nyalakan Suara">🔊</div>
+      </div>
     </div>
   </div>
 

@@ -18,7 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const https = require('https');
 const http = require('http');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const { createUpdater } = require('./updater');
 
 // ------------------------------------------------------------
 //  Optimasi RAM & Performa Chromium
@@ -98,6 +99,7 @@ function saveJSON(fileName, data) {
 const defaultPrefs = {
   'hub.page': 'control',
   'hub.pinned': false,
+  'hub.quickSliders': true,
   'anim.genie': true,
   'mascot.visible': true,
   'mascot.scale': 1.0,
@@ -177,6 +179,14 @@ let closeTimeout = null;
 let mascotMouseActive = false;
 let hubMouseActive = false;
 let hubHitPrev = null;
+let isDraggingCapsule = false;
+let updater = null;
+
+const CAPSULE_WIDTH = 96;
+const CAPSULE_HEIGHT = 160;
+const CAPSULE_GAP_Y = 8;
+let hubWinBounds = { x: 0, y: 0, width: HubMetrics.width, height: 900 };
+let capsuleRect = { x: 0, y: 0, width: CAPSULE_WIDTH, height: CAPSULE_HEIGHT, enabled: false, growsUp: false };
 
 let genieSeq = 0;
 let activeGenieReqId = 0;
@@ -349,25 +359,56 @@ function enforceHubTopmost() {
   } catch {}
 }
 
+const RUN_REG_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+function getAutoStartCommand() {
+  const outerExe = path.join(INSTALL_ROOT, 'Kina.exe');
+  if (fs.existsSync(outerExe)) {
+    return `"${outerExe}"`;
+  }
+  if (app.isPackaged || path.basename(process.execPath).toLowerCase() === 'kina.exe') {
+    return `"${process.execPath}"`;
+  }
+  return `"${process.execPath}" "${APP_ROOT}"`;
+}
+
+function getAutoStartStatus() {
+  try {
+    const out = execFileSync('reg.exe', ['query', RUN_REG_KEY, '/v', 'Kina'], {
+      windowsHide: true,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    return /\bKina\b/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
 function configureAutoStart(enable) {
   try {
-    const outerExe = path.join(INSTALL_ROOT, 'Kina.exe');
-    const hasOuterExe = fs.existsSync(outerExe);
-    const isPackaged = hasOuterExe || app.isPackaged || path.basename(process.execPath).toLowerCase() === 'kina.exe';
-    if (isPackaged) {
-      app.setLoginItemSettings({
-        openAtLogin: Boolean(enable),
-        path: hasOuterExe ? outerExe : process.execPath,
-        args: []
+    // Hapus entri duplikat lama dari Electron agar konsisten dengan installer (value "Kina")
+    try {
+      execFileSync('reg.exe', ['delete', RUN_REG_KEY, '/v', 'electron.app.Electron', '/f'], {
+        windowsHide: true,
+        stdio: 'ignore'
+      });
+    } catch {}
+
+    if (enable) {
+      execFileSync('reg.exe', ['add', RUN_REG_KEY, '/v', 'Kina', '/t', 'REG_SZ', '/d', getAutoStartCommand(), '/f'], {
+        windowsHide: true,
+        stdio: 'ignore'
       });
     } else {
-      app.setLoginItemSettings({
-        openAtLogin: Boolean(enable),
-        path: process.execPath,
-        args: [ `"${APP_ROOT}"` ]
-      });
+      try {
+        execFileSync('reg.exe', ['delete', RUN_REG_KEY, '/v', 'Kina', '/f'], {
+          windowsHide: true,
+          stdio: 'ignore'
+        });
+      } catch {}
     }
-    return app.getLoginItemSettings().openAtLogin;
+    return getAutoStartStatus();
   } catch {
     return false;
   }
@@ -497,7 +538,7 @@ function createHubWindow(onReadyCallback) {
     setTimeout(() => {
       if (!hubState.isOpen || hubState.isOpening || hubState.isClosing || prefs['hub.pinned']) return;
       if (hubWindow && !hubWindow.isDestroyed() && hubWindow.isFocused()) return;
-      if (isDraggingMascot) return;
+      if (isDraggingMascot || isDraggingCapsule) return;
       const cursor = screen.getCursorScreenPoint();
       if (mascotWindow && !mascotWindow.isDestroyed() && mascotWindow.isVisible()) {
         if (pointInRect(cursor, mascotHitRect())) {
@@ -798,15 +839,15 @@ function positionHub(opts = {}) {
     : screen.getPrimaryDisplay();
   const vf = display.workArea;
 
-  let x = 0;
+  let cardX = 0;
   let toRight = true;
   let up = false;
 
   if (mascotVis && hr && box) {
-    x = hr.x + hr.width + 6;
-    if (x + w > vf.x + vf.width - 6) {
+    cardX = hr.x + hr.width + 6;
+    if (cardX + w > vf.x + vf.width - 6) {
       toRight = false;
-      x = hr.x - w - 6;
+      cardX = hr.x - w - 6;
     }
     const mfMidY = hr.y + hr.height / 2;
     const vfMidY = vf.y + vf.height / 2;
@@ -814,26 +855,69 @@ function positionHub(opts = {}) {
     hubAnchor.top = Math.max(box.y + 26 * s, vf.y + 6);
     hubAnchor.bottom = Math.min(box.y + box.height, vf.y + vf.height - 6);
   } else {
-    x = vf.x + vf.width - w - 12;
+    cardX = vf.x + vf.width - w - 12;
     toRight = false;
     up = false;
     hubAnchor.top = vf.y + 12;
     hubAnchor.bottom = Math.min(vf.y + vf.height - 6, vf.y + 12 + currentCardHeight());
   }
 
-  x = Math.max(vf.x + 6, Math.min(x, vf.x + vf.width - w - 6));
-  hubAnchor.x = Math.round(x);
+  cardX = Math.round(Math.max(vf.x + 6, Math.min(cardX, vf.x + vf.width - w - 6)));
+  hubAnchor.x = cardX;
+
+  const capsuleEnabled = Boolean(mascotVis && hr && box && prefs['hub.quickSliders'] !== false);
+  let winX = cardX;
+  let winW = w;
+
+  if (capsuleEnabled) {
+    let capX = Math.round(box.x + (box.width - CAPSULE_WIDTH) / 2);
+    if (toRight) {
+      capX = Math.min(capX, cardX - CAPSULE_WIDTH - 6);
+    } else {
+      capX = Math.max(capX, cardX + w + 6);
+    }
+    capX = Math.round(Math.max(vf.x + 6, Math.min(capX, vf.x + vf.width - CAPSULE_WIDTH - 6)));
+
+    let capY = up
+      ? Math.round(box.y + 18 * s - CAPSULE_GAP_Y - CAPSULE_HEIGHT)
+      : Math.round(box.y + 142 * s + CAPSULE_GAP_Y);
+    capY = Math.round(Math.max(vf.y + 6, Math.min(capY, vf.y + vf.height - CAPSULE_HEIGHT - 6)));
+
+    winX = Math.min(cardX, capX);
+    const winRight = Math.max(cardX + w, capX + CAPSULE_WIDTH);
+    winW = winRight - winX;
+
+    capsuleRect = {
+      x: capX,
+      y: capY,
+      width: CAPSULE_WIDTH,
+      height: CAPSULE_HEIGHT,
+      enabled: true,
+      growsUp: up
+    };
+  } else {
+    capsuleRect = {
+      x: 0,
+      y: 0,
+      width: CAPSULE_WIDTH,
+      height: CAPSULE_HEIGHT,
+      enabled: false,
+      growsUp: up
+    };
+  }
+
   const prevGrowsUp = hubState.growsUp;
   hubState.opensToRight = toRight;
   hubState.growsUp = up;
   hubView = { y: vf.y, height: vf.height };
+  hubWinBounds = { x: Math.round(winX), y: vf.y, width: Math.round(winW), height: vf.height };
 
   const curB = hubWindow.getBounds();
-  if (opts.animateX && hubWindow.isVisible() && curB.height === vf.height && curB.y === vf.y) {
-    tweenWindowPosition(hubWindow, hubAnchor.x, vf.y, 260);
+  if (opts.animateX && hubWindow.isVisible() && curB.height === vf.height && curB.y === vf.y && curB.width === hubWinBounds.width) {
+    tweenWindowPosition(hubWindow, hubWinBounds.x, vf.y, 260);
   } else {
     cancelWindowTween(hubWindow);
-    setWindowBoundsLocked(hubWindow, hubAnchor.x, vf.y, w, vf.height);
+    setWindowBoundsLocked(hubWindow, hubWinBounds.x, vf.y, hubWinBounds.width, vf.height);
   }
 
   const flipped = prevGrowsUp !== up;
@@ -843,6 +927,15 @@ function positionHub(opts = {}) {
     anchorTopLocal: hubAnchor.top - vf.y,
     anchorBottomLocal: hubAnchor.bottom - vf.y,
     viewH: vf.height,
+    cardLeftLocal: hubAnchor.x - hubWinBounds.x,
+    capsule: {
+      enabled: capsuleRect.enabled,
+      xLocal: capsuleRect.enabled ? (capsuleRect.x - hubWinBounds.x) : 0,
+      yLocal: capsuleRect.enabled ? (capsuleRect.y - vf.y) : 0,
+      width: CAPSULE_WIDTH,
+      height: CAPSULE_HEIGHT,
+      growsUp: up
+    },
     instant: Boolean(opts.instant) || (Boolean(opts.duringDrag) && !flipped)
   });
 }
@@ -861,6 +954,16 @@ function cardScreenRect() {
   };
 }
 
+function capsuleScreenRect() {
+  if (!capsuleRect.enabled) return null;
+  return {
+    x: capsuleRect.x,
+    y: capsuleRect.y,
+    width: capsuleRect.width,
+    height: capsuleRect.height
+  };
+}
+
 function updateMouseThrough() {
   try {
     const cur = screen.getCursorScreenPoint();
@@ -875,7 +978,10 @@ function updateMouseThrough() {
       const canHitHub = hubWindow.isVisible() && hubState.isOpen && !hubState.isOpening && !hubState.isClosing;
       let insideHub = false;
       if (canHitHub) {
-        insideHub = pointInRect(cur, cardScreenRect()) ||
+        const capR = capsuleScreenRect();
+        insideHub = isDraggingCapsule ||
+          pointInRect(cur, cardScreenRect()) ||
+          (capR && pointInRect(cur, capR)) ||
           Boolean(hubHitPrev && Date.now() < hubHitPrev.until && pointInRect(cur, hubHitPrev.rect));
       }
       if (insideHub !== hubMouseActive) {
@@ -1001,6 +1107,7 @@ async function openHub(targetTab) {
     hubWindow.setOpacity(1);
     if (!hubWindow.isVisible()) hubWindow.show();
     hubWindow.focus();
+    sendToHub('hub:open', { tab: hubState.tab, expanded: hubState.expanded });
     enforceHubTopmost();
     enforceMascotTopmost();
     hubState.isOpening = false;
@@ -1024,7 +1131,7 @@ async function openHub(targetTab) {
   let imgDataUrl = '';
   try {
     const snap = await hubWindow.webContents.capturePage({
-      x: 0,
+      x: Math.max(0, cr.x - hubWinBounds.x),
       y: Math.max(0, cr.y - hubView.y),
       width: cr.width,
       height: cr.height
@@ -1038,6 +1145,7 @@ async function openHub(targetTab) {
   if (!imgDataUrl || !targetRect || !genieWindow || genieWindow.isDestroyed()) {
     hubWindow.setOpacity(1);
     hubWindow.focus();
+    sendToHub('hub:open', { tab: hubState.tab, expanded: hubState.expanded });
     enforceHubTopmost();
     enforceMascotTopmost();
     hubState.isOpening = false;
@@ -1059,6 +1167,7 @@ async function openHub(targetTab) {
     hubWindow.setOpacity(1);
     hubWindow.show();
     hubWindow.focus();
+    sendToHub('hub:open', { tab: hubState.tab, expanded: hubState.expanded });
     enforceHubTopmost();
     enforceMascotTopmost();
     hubState.isOpening = false;
@@ -1119,6 +1228,7 @@ async function closeHub() {
     closeTimeout = null;
   }
   cancelGenieAnimation();
+  isDraggingCapsule = false;
   hubState.isOpening = false;
   hubState.isClosing = true;
   sendToMascot('mascot:set-open', { open: false, toRight: hubState.opensToRight });
@@ -1127,6 +1237,7 @@ async function closeHub() {
   const useGenie = Boolean(prefs['anim.genie']) && mascotVis && hubWindow && !hubWindow.isDestroyed() && hubWindow.isVisible();
 
   if (!useGenie) {
+    sendToHub('hub:close', { useGenie: false });
     hubState.isOpen = false;
     hubState.isClosing = false;
     if (hubWindow && !hubWindow.isDestroyed()) {
@@ -1146,7 +1257,7 @@ async function closeHub() {
   let imgDataUrl = '';
   try {
     const snap = await hubWindow.webContents.capturePage({
-      x: 0,
+      x: Math.max(0, cr.x - hubWinBounds.x),
       y: Math.max(0, cr.y - hubView.y),
       width: cr.width,
       height: cr.height
@@ -1195,11 +1306,7 @@ async function closeHub() {
       genieWindow.setAlwaysOnTop(true, 'pop-up-menu', 2);
     }
     enforceMascotTopmost();
-    setTimeout(() => {
-      if (hubWindow && !hubWindow.isDestroyed() && activeGenieReqId === reqId) {
-        try { hubWindow.hide(); } catch {}
-      }
-    }, 18);
+    sendToHub('hub:close', { useGenie: true });
     setTimeout(() => {
       if (mascotWindow && !mascotWindow.isDestroyed() && mascotWindow.isVisible()) {
         sendToMascot('mascot:squish');
@@ -2369,6 +2476,10 @@ ipcMain.handle('prefs:set', (_e, key, value) => {
     agyMode = 'idle';
     sendToMascot('mascot:agy-state', { mode: 'idle' });
   }
+  if (key === 'hub.quickSliders' && hubState.isOpen) {
+    positionHub({ instant: true });
+    updateMouseThrough();
+  }
   sendToMascot('prefs:updated', prefs);
   sendToHub('prefs:updated', prefs);
   return prefs;
@@ -2441,6 +2552,16 @@ ipcMain.on('hub:set-tab', (_e, { tab, expanded }) => {
   if (Array.isArray(expanded)) hubState.expanded = expanded;
   setPref('hub.page', tab);
 });
+ipcMain.on('hub:capsule-drag', (_e, dragging) => {
+  isDraggingCapsule = Boolean(dragging);
+  updateMouseThrough();
+});
+
+// Auto-Updater (STD-01)
+ipcMain.handle('updater:get-info', () => (updater ? updater.getInfo() : { stage: 'idle', currentVersion: '1.0.2' }));
+ipcMain.handle('updater:check', () => (updater ? updater.checkForUpdates() : { stage: 'error', message: 'Updater belum siap.' }));
+ipcMain.handle('updater:install', () => (updater ? updater.installUpdate() : { stage: 'error', message: 'Updater belum siap.' }));
+ipcMain.handle('updater:cancel', () => (updater ? updater.cancelUpdate() : { stage: 'idle' }));
 
 // Settings actions
 ipcMain.handle('settings:set-mascot-visible', (_e, v) => {
@@ -2452,11 +2573,7 @@ ipcMain.handle('settings:set-mascot-scale', (_e, s) => {
   return prefs['mascot.scale'];
 });
 ipcMain.handle('settings:get-login-item', () => {
-  try {
-    return app.getLoginItemSettings().openAtLogin;
-  } catch {
-    return false;
-  }
+  return getAutoStartStatus();
 });
 ipcMain.handle('settings:set-login-item', (_e, openAtLogin) => {
   return configureAutoStart(openAtLogin);
@@ -2650,6 +2767,38 @@ if (!gotLock) {
     setupTray();
     startSmtcBridge();
     startAgyServer();
+
+    updater = createUpdater({
+      app,
+      APP_ROOT,
+      INSTALL_ROOT,
+      sendStatus: (st) => sendToHub('updater:status', st),
+      releaseBeforeExit: () => {
+        isQuitting = true;
+        clearAgyTimers();
+        stopSmtcBridge();
+        if (agyServer) {
+          try { agyServer.close(); } catch {}
+          agyServer = null;
+        }
+        try { app.releaseSingleInstanceLock(); } catch {}
+      }
+    });
+
+    setTimeout(() => {
+      if (!isQuitting && updater) {
+        updater.checkForUpdates().then((st) => {
+          if (st && st.stage === 'available' && Notification.isSupported()) {
+            try {
+              new Notification({
+                title: `Pembaruan Kina v${st.latestVersion} Tersedia`,
+                body: 'Buka tab Pengaturan → Pembaruan untuk update otomatis.'
+              }).show();
+            } catch {}
+          }
+        }).catch(() => {});
+      }
+    }, 12000);
 
     topmostTimer = setInterval(() => {
       if (!isDraggingMascot) {

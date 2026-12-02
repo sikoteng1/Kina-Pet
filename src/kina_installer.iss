@@ -4,7 +4,7 @@
 [Setup]
 AppId={{8F64A12E-5C79-4E31-9B18-7A2F4D91C3E0}
 AppName=Kina
-AppVersion=1.0.1
+AppVersion=1.0.2
 AppPublisher=Player & Kina
 DefaultDirName={localappdata}\Programs\Kina
 DefaultGroupName=Kina
@@ -57,6 +57,23 @@ Filename: "cmd.exe"; Parameters: "/c attrib +h ""{app}\unins000.exe"" & attrib +
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -WindowStyle Hidden -Command ""Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Sh {{ [DllImport(\""shell32.dll\"", CharSet=CharSet.Unicode)] public static extern void SHChangeNotify(int e, int f, string a, string b); }}'; [Sh]::SHChangeNotify(0x00000004, 0x1005, '{app}\Kina.exe', $null); [Sh]::SHChangeNotify(0x00000002, 0x1005, '{app}\Kina.exe', $null); [Sh]::SHChangeNotify(0x00002000, 0x1005, '{app}\Kina.exe', $null); [Sh]::SHChangeNotify(0x00001000, 0x1005, '{app}', $null); [Sh]::SHChangeNotify(0x08000000, 0x0000, $null, $null)"""; Flags: runhidden nowait
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -WindowStyle Hidden -Command ""$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Kina.lnk');$s.TargetPath='{app}\Kina.exe';$s.WorkingDirectory='{app}';$s.IconLocation='{app}\resources\kina_neko.ico,0';$s.Save()"""; Description: "Tambahkan icon Kina ke Desktop"; Flags: postinstall runhidden skipifsilent
 Filename: "{app}\Kina.exe"; Description: "Jalankan Kina sekarang (Ctrl+Alt+K)"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Kina.exe"; Flags: nowait; Check: ShouldRelaunchAfterSilent
+
+[Code]
+function ShouldRelaunchAfterSilent(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/RELAUNCH=1') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/F /IM Kina.exe"; Flags: runhidden; RunOnceId: "KillRunningKina"
