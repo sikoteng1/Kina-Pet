@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kina Mascot</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+    #stage {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 124px;
+      height: 158px;
+      margin-left: -62px;
+      transform-origin: 50% 100%;
+      cursor: pointer;
+      transition: opacity 0.35s ease;
+    }
+    #stage.scale-animating {
+      transition: transform 0.45s cubic-bezier(0.33, 1.15, 0.55, 1), opacity 0.35s ease;
+      will-change: transform;
+    }
+    #stage.sleeping-fade {
+      opacity: 0 !important;
+      transform: translateY(12px) scale(0.86) !important;
+    }
+
+    /* Bayangan di lantai */
+    #shadow {
+      position: absolute;
+      left: 38px;
+      top: 128px;
+      width: 48px;
+      height: 9px;
+      border-radius: 50%;
+      background: #000;
+      opacity: 0.25;
+      animation: shadowBob 1.7s ease-in-out infinite alternate;
+    }
+
+    /* Hirarki layer animasi */
+    .anim-layer {
+      position: absolute;
+      inset: 0;
+      transform-origin: 62px 122px;
+    }
+    #bobLayer {
+      animation: bobAnim 1.7s ease-in-out infinite alternate;
+    }
+    #stage.sleeping #bobLayer {
+      animation: sleepBreath 3.2s ease-in-out infinite alternate;
+    }
+    #stage.music-grooving #bobLayer {
+      animation: grooveBob 0.55s ease-in-out infinite alternate;
+    }
+    @keyframes sleepBreath {
+      0% { transform: translateY(2px) scale(1, 0.98); }
+      100% { transform: translateY(4px) scale(1.02, 1.01); }
+    }
+    #hoverLayer {
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #stage:hover #hoverLayer {
+      transform: scale(1.06);
+    }
+    .squishing {
+      animation: squishAnim 0.48s ease-out forwards;
+    }
+    .jumping {
+      animation: jumpAnim 0.85s ease-in-out forwards;
+    }
+    .shaking {
+      animation: shakeAnim 0.55s ease-in-out forwards;
+    }
+
+    @keyframes bobAnim {
+      0% { transform: translateY(0px); }
+      100% { transform: translateY(-4px); }
+    }
+    @keyframes grooveBob {
+      0% { transform: translateY(0px) rotate(-2.2deg); }
+      100% { transform: translateY(-4.5px) rotate(2.2deg); }
+    }
+    @keyframes shadowBob {
+      0% { transform: scale(1); opacity: 0.25; }
+      100% { transform: scale(0.86); opacity: 0.14; }
+    }
+    @keyframes squishAnim {
+      0% { transform: scale(1, 1); }
+      20% { transform: scale(1.14, 0.86); }
+      48% { transform: scale(0.94, 1.08); }
+      74% { transform: scale(1.03, 0.98); }
+      100% { transform: scale(1, 1); }
+    }
+    @keyframes jumpAnim {
+      0% { transform: translateY(0); }
+      30% { transform: translateY(-22px); }
+      55% { transform: translateY(0); }
+      75% { transform: translateY(-8px); }
+      100% { transform: translateY(0); }
+    }
+    @keyframes shakeAnim {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-7deg); }
+      40% { transform: rotate(7deg); }
+      60% { transform: rotate(-5deg); }
+      80% { transform: rotate(5deg); }
+    }
+
+    /* Antena & Telinga */
+    #antennaGroup {
+      transform-origin: 56px 30px;
+      animation: swayAnim 2.3s ease-in-out infinite alternate;
+    }
+    @keyframes swayAnim {
+      0% { transform: rotate(-4deg); }
+      100% { transform: rotate(4deg); }
+    }
+    #antennaBall {
+      animation: ballGlow 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes ballGlow {
+      0% { opacity: 0.55; }
+      100% { opacity: 1; }
+    }
+    #bodyRimIdle {
+      animation: rimGlow 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes rimGlow {
+      0% { opacity: 0.4; }
+      100% { opacity: 0.82; }
+    }
+
+    /* Kumis Kucing Twitch */
+    #catWhiskers {
+      transform-origin: 56px 72px;
+      animation: whiskerTwitch 4.2s ease-in-out infinite;
+    }
+    @keyframes whiskerTwitch {
+      0%, 88%, 100% { transform: rotate(0deg); }
+      91% { transform: rotate(1.8deg); }
+      95% { transform: rotate(-1.8deg); }
+    }
+
+    /* Paw Kiri & Kanan (Tangan Kucing) */
+    #pawLeft, #pawRight {
+      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-origin: center;
+    }
+    /* Pose Saat Panel Terbuka: Kedua paw diletakkan di sisi kiri & kanan badan Kina */
+    #stage.panel-open #pawLeft {
+      transform: translate(-13px, -18px) rotate(-18deg);
+    }
+    #stage.panel-open #pawRight {
+      transform: translate(13px, -18px) rotate(18deg);
+    }
+    /* Animasi Idle Garuk-Garuk Badan */
+    #pawRight.scratching {
+      animation: scratchBody 1.35s ease-in-out forwards !important;
+    }
+    @keyframes scratchBody {
+      0% { transform: translate(0, 0); }
+      18% { transform: translate(7px, -20px) rotate(22deg); }
+      30% { transform: translate(4px, -13px) rotate(10deg); }
+      44% { transform: translate(8px, -22px) rotate(25deg); }
+      58% { transform: translate(4px, -13px) rotate(10deg); }
+      72% { transform: translate(8px, -21px) rotate(24deg); }
+      85% { transform: translate(4px, -14px) rotate(12deg); }
+      100% { transform: translate(0, 0); }
+    }
+    /* Animasi Paw Merogoh ke Belakang & Pasang Headphone (1.45 detik) */
+    #pawRight.reaching-hp {
+      animation: reachHeadphone 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+    }
+    #pawLeft.reaching-hp {
+      animation: assistHeadphone 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+    }
+    @keyframes reachHeadphone {
+      0% { transform: translate(0, 0); }
+      28% { transform: translate(-14px, -8px) scale(0.85); opacity: 0.7; } /* rogoh ke belakang */
+      58% { transform: translate(14px, -54px) rotate(30deg); opacity: 1; } /* angkat headphone ke atas telinga */
+      82% { transform: translate(11px, -42px) rotate(15deg); }
+      100% { transform: translate(0, 0); }
+    }
+    @keyframes assistHeadphone {
+      0%, 35% { transform: translate(0, 0); }
+      62% { transform: translate(-12px, -46px) rotate(-25deg); }
+      84% { transform: translate(-10px, -38px) rotate(-12deg); }
+      100% { transform: translate(0, 0); }
+    }
+    /* Animasi Headphone Turun ke Kepala */
+    #propHeadphones {
+      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+      transform-origin: 56px 35px;
+    }
+    #propHeadphones.putting-on {
+      animation: headphoneAppear 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes headphoneAppear {
+      0%, 28% { opacity: 0; transform: translate(12px, 32px) scale(0.5); }
+      58% { opacity: 1; transform: translate(0px, -12px) scale(1.06); }
+      82% { opacity: 1; transform: translate(0px, 2px) scale(0.98); }
+      100% { opacity: 1; transform: translate(0px, 0px) scale(1); }
+    }
+
+    /* Animasi Ambil & Pasang Topi Tidur dari Balik Badan (Stay di Layar!) */
+    #pawRight.reaching-cap {
+      animation: reachSleepCap 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+    }
+    #propSleepCap {
+      transform-origin: 56px 26px;
+    }
+    #propSleepCap.putting-on-cap {
+      animation: sleepCapAppear 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    #propSleepCap.taking-off-cap {
+      animation: sleepCapRemove 0.75s ease-in forwards;
+    }
+    @keyframes reachSleepCap {
+      0% { transform: translate(0, 0); }
+      28% { transform: translate(-14px, -8px) scale(0.85); opacity: 0.7; } /* rogoh ke balik badan */
+      60% { transform: translate(4px, -58px) rotate(25deg); opacity: 1; } /* pasang topi tidur di kepala */
+      84% { transform: translate(6px, -44px) rotate(12deg); }
+      100% { transform: translate(-8px, -6px); } /* paw istirahat tidur */
+    }
+    @keyframes sleepCapAppear {
+      0%, 28% { opacity: 0; transform: translate(14px, 34px) scale(0.45) rotate(20deg); }
+      62% { opacity: 1; transform: translate(0px, -8px) scale(1.06) rotate(-4deg); }
+      84% { opacity: 1; transform: translate(0px, 1px) scale(0.98) rotate(2deg); }
+      100% { opacity: 1; transform: translate(0px, 0px) scale(1) rotate(0deg); }
+    }
+    @keyframes sleepCapRemove {
+      0% { opacity: 1; transform: translate(0, 0) scale(1); }
+      45% { opacity: 1; transform: translate(6px, -12px) scale(1.04); }
+      100% { opacity: 0; transform: translate(14px, 28px) scale(0.4); }
+    }
+    #stage.sleeping #pawLeft {
+      transform: translate(8px, -6px);
+    }
+    #stage.sleeping #pawRight {
+      transform: translate(-8px, -6px);
+    }
+
+    /* Animasi Paw Mengetik Catatan */
+    #stage.typing-notes #pawLeft {
+      animation: pawTypeL 0.22s ease-in-out infinite alternate !important;
+    }
+    #stage.typing-notes #pawRight {
+      animation: pawTypeR 0.22s ease-in-out 0.11s infinite alternate !important;
+    }
+    @keyframes pawTypeL {
+      0% { transform: translate(4px, -10px); }
+      100% { transform: translate(6px, -16px); }
+    }
+    @keyframes pawTypeR {
+      0% { transform: translate(-4px, -10px); }
+      100% { transform: translate(-6px, -16px); }
+    }
+
+    /* Animasi Paw Hormat (Salute) saat Simpan Catatan */
+    #pawRight.saluting {
+      transform: translate(11px, -44px) rotate(35deg) !important;
+    }
+    /* Animasi Paw Tutup Mulut (Kaget Hapus) */
+    #stage.shock-delete #pawLeft {
+      transform: translate(15px, -18px) !important;
+    }
+    #stage.shock-delete #pawRight {
+      transform: translate(-15px, -18px) !important;
+    }
+    /* Animasi Paw Siap Tangkap Gambar (Shelf Drag) */
+    #stage.shelf-catching #pawLeft {
+      transform: translate(-14px, -28px) rotate(-25deg) !important;
+    }
+    #stage.shelf-catching #pawRight {
+      transform: translate(14px, -28px) rotate(25deg) !important;
+    }
+    /* Animasi Paw Memeluk Gambar (Shelf Drop) */
+    #stage.shelf-hugging #pawLeft {
+      transform: translate(12px, -15px) !important;
+    }
+    #stage.shelf-hugging #pawRight {
+      transform: translate(-12px, -15px) !important;
+    }
+
+    /* Animasi Interaksi Antigravity */
+    #stage.agy-thinking #pawRight {
+      transform: translate(-8px, -30px) rotate(-20deg) !important;
+    }
+    #stage.agy-thinking #eyesNormal {
+      transform: translate(1.5px, -2.5px);
+      transition: transform 0.3s ease;
+    }
+    #stage.agy-thinking #nekoEars {
+      transform-origin: 56px 30px;
+      animation: agyEarTwitch 1.6s ease-in-out infinite;
+    }
+    @keyframes agyEarTwitch {
+      0%, 100% { transform: scaleY(1) rotate(0deg); }
+      35% { transform: scaleY(1.05) rotate(2deg); }
+      70% { transform: scaleY(1.03) rotate(-2deg); }
+    }
+    #stage.agy-typing #pawLeft {
+      animation: pawTypeL 0.22s ease-in-out infinite alternate !important;
+    }
+    #stage.agy-typing #pawRight {
+      animation: pawTypeR 0.22s ease-in-out 0.11s infinite alternate !important;
+    }
+    #stage.agy-detective #eyesNormal {
+      animation: agyScan 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes agyScan {
+      0% { transform: translateX(-2.5px); }
+      100% { transform: translateX(2.5px); }
+    }
+    #stage.agy-coffee #bobLayer {
+      animation: agySway 2.4s ease-in-out infinite alternate;
+    }
+    @keyframes agySway {
+      0% { transform: rotate(-3deg) translateY(0px); }
+      100% { transform: rotate(3deg) translateY(-2px); }
+    }
+    #stage.agy-attention #nekoEars {
+      transform: translateY(-2.5px) scaleY(1.08);
+      transform-origin: 56px 30px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Animasi Ambil & Banting Granat + Ledakan Asap Kartun Memudar Perlahan */
+    #pawRight.throwing-grenade {
+      animation: pawSlamGrenade 0.68s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+    }
+    #propGrenade.throwing-grenade {
+      display: block !important;
+      animation: grenadeArcSlam 0.68s cubic-bezier(0.34, 1.2, 0.64, 1) forwards !important;
+    }
+    @keyframes pawSlamGrenade {
+      0% { transform: translate(0, 0); }
+      28% { transform: translate(-14px, -10px) scale(0.85); } /* rogoh granat di balik badan */
+      58% { transform: translate(12px, -48px) rotate(-25deg); } /* angkat granat tinggi-tinggi */
+      86% { transform: translate(-12px, 10px) rotate(35deg); } /* banting ke lantai! */
+      100% { transform: translate(0, 0); }
+    }
+    @keyframes grenadeArcSlam {
+      0%, 22% { opacity: 0; transform: translate(10px, 6px) scale(0.4) rotate(0deg); }
+      56% { opacity: 1; transform: translate(16px, -44px) scale(1.08) rotate(-30deg); }
+      88% { opacity: 1; transform: translate(-16px, 14px) scale(1.12) rotate(110deg); }
+      100% { opacity: 0; transform: translate(-18px, 18px) scale(0.6) rotate(140deg); }
+    }
+    #stage.grenade-impact {
+      animation: impactShake 0.36s ease-out;
+    }
+    @keyframes impactShake {
+      0%, 100% { transform: scale(var(--cur-scale, 1)) translate(0, 0); }
+      20% { transform: scale(var(--cur-scale, 1)) translate(-5px, 4px); }
+      45% { transform: scale(var(--cur-scale, 1)) translate(5px, -4px); }
+      70% { transform: scale(var(--cur-scale, 1)) translate(-3px, 2px); }
+    }
+    #bobLayer.vanished-in-smoke,
+    #shadow.vanished-in-smoke,
+    #badge.vanished-in-smoke {
+      opacity: 0 !important;
+      transition: opacity 0.12s ease !important;
+    }
+    #smokeOverlaySvg {
+      position: absolute;
+      inset: 0;
+      width: 124px;
+      height: 158px;
+      pointer-events: none;
+      display: none;
+      z-index: 50;
+      overflow: visible;
+    }
+    #smokeOverlaySvg.active {
+      display: block;
+    }
+    #cartoonBurst {
+      transform-origin: 56px 92px;
+      opacity: 0;
+    }
+    #smokeOverlaySvg.active #cartoonBurst {
+      animation: burstPop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes burstPop {
+      0% { opacity: 0; transform: scale(0.15) rotate(-12deg); }
+      38% { opacity: 1; transform: scale(1.05) rotate(6deg); }
+      100% { opacity: 0; transform: scale(1.22) rotate(16deg); }
+    }
+    .smoke-puff {
+      transform-origin: 56px 76px;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    #smokeOverlaySvg.active .smoke-puff {
+      animation: smokeExpandAndFade 1.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    #smokeOverlaySvg.active .smoke-puff.p1 { animation-delay: 0.00s; --sx: 0px; --sy: -14px; }
+    #smokeOverlaySvg.active .smoke-puff.p2 { animation-delay: 0.02s; --sx: -12px; --sy: -15px; }
+    #smokeOverlaySvg.active .smoke-puff.p3 { animation-delay: 0.04s; --sx: 12px; --sy: -15px; }
+    #smokeOverlaySvg.active .smoke-puff.p4 { animation-delay: 0.05s; --sx: -14px; --sy: -4px; }
+    #smokeOverlaySvg.active .smoke-puff.p5 { animation-delay: 0.07s; --sx: 14px; --sy: -4px; }
+    #smokeOverlaySvg.active .smoke-puff.p6 { animation-delay: 0.08s; --sx: -8px; --sy: -20px; }
+    #smokeOverlaySvg.active .smoke-puff.p7 { animation-delay: 0.10s; --sx: 8px; --sy: -20px; }
+    @keyframes smokeExpandAndFade {
+      0% {
+        opacity: 0;
+        transform: translate3d(0px, 10px, 0) scale(0.22);
+      }
+      18% {
+        opacity: 1;
+        transform: translate3d(calc(var(--sx, 0px) * 0.35), calc(var(--sy, -14px) * 0.35), 0) scale(0.96);
+      }
+      45% {
+        opacity: 0.88;
+        transform: translate3d(calc(var(--sx, 0px) * 0.70), calc(var(--sy, -14px) * 0.70), 0) scale(1.10);
+      }
+      75% {
+        opacity: 0.36;
+        transform: translate3d(calc(var(--sx, 0px) * 0.92), calc(var(--sy, -14px) * 0.92), 0) scale(1.18);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--sx, 0px), var(--sy, -14px), 0) scale(1.24);
+      }
+    }
+
+    /* Visor */
+    #visorGroup {
+      transition: transform 0.35s ease-in-out;
+    }
+
+    /* Custom Avatar Container */
+    #customContainer {
+      position: absolute;
+      left: 26px;
+      top: 48px;
+      width: 72px;
+      height: 76px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+    #customImg, #customVideo {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    /* Not musik ♪ ♫ */
+    .music-note {
+      position: absolute;
+      left: 92px;
+      top: 48px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--robot-color, #22D3EE);
+      opacity: 0;
+      pointer-events: none;
+      text-shadow: 0 0 6px rgba(0,0,0,0.5);
+    }
+    .music-on #note1 {
+      animation: floatNote 2s linear infinite;
+    }
+    .music-on #note2 {
+      left: 98px;
+      animation: floatNote 2s linear 1s infinite;
+    }
+    @keyframes floatNote {
+      0% { transform: translate(0, 0); opacity: 0; }
+      20% { transform: translate(3px, -7px); opacity: 1; }
+      70% { transform: translate(-1px, -14px); opacity: 1; }
+      100% { transform: translate(2px, -21px); opacity: 0; }
+    }
+
+    /* Balon Tidur Zzz... */
+    #sleepZzz {
+      position: absolute;
+      right: 12px;
+      top: 28px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--robot-light, #7AE8F8);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #stage.sleeping #sleepZzz {
+      animation: floatZzz 1.8s ease-out infinite;
+    }
+    @keyframes floatZzz {
+      0% { opacity: 0; transform: translate(0, 8px) scale(0.7); }
+      40% { opacity: 1; transform: translate(4px, -4px) scale(1); }
+      100% { opacity: 0; transform: translate(8px, -16px) scale(1.15); }
+    }
+
+    /* Pop-up Prop Floating Emoji / Aksesoris 1-2 Detik */
+    #actionPropBadge {
+      position: absolute;
+      right: 8px;
+      top: 34px;
+      font-size: 18px;
+      opacity: 0;
+      transform: scale(0.4);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
+    }
+    #actionPropBadge.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Badge timer / pesan di bawah kaki Kina (Muat 100% di Kecil, Sedang, Besar) */
+    #badge {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.6);
+      min-width: 34px;
+      max-width: 112px;
+      height: 17px;
+      padding: 0 6px;
+      border-radius: 8.5px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 0.8px solid rgba(34, 211, 238, 0.45);
+      color: #fff;
+      font-size: 9.8px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
+    }
+    #badge.visible {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="shadow"></div>
+
+    <div id="bobLayer" class="anim-layer">
+      <div id="jumpLayer" class="anim-layer">
+        <div id="hoverLayer" class="anim-layer">
+          <div id="squishLayer" class="anim-layer">
+
+            <!-- Mode Custom File -->
+            <div id="customContainer">
+              <img id="customImg" alt="Custom Mascot" />
+              <video id="customVideo" autoplay loop muted playsinline style="display:none;"></video>
+            </div>
+
+            <!-- SVG Karakter Vektor: Kina Neko & Robot (+26px headroom agar telinga/topi/bounce tak pernah terpotong) -->
+            <svg id="vectorMascot" width="124" height="158" viewBox="-6 -26 124 158" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <!-- Gradasi Warna Badan Keseluruhan (Bisa Diganti di Pengaturan!) -->
+                <linearGradient id="bodyGrad" x1="56" y1="28" x2="56" y2="96" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" id="bodyStop0" stop-color="#3A475C" />
+                  <stop offset="100%" id="bodyStop1" stop-color="#111827" />
+                </linearGradient>
+                <linearGradient id="visorTintGrad" x1="29" y1="44" x2="83" y2="65" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" id="vtStop0" stop-color="#22D3EE" stop-opacity="0.52" />
+                  <stop offset="35%" stop-color="#22D3EE" stop-opacity="0" />
+                  <stop offset="60%" stop-color="#22D3EE" stop-opacity="0" />
+                  <stop offset="75%" id="vtStop1" stop-color="#22D3EE" stop-opacity="0.25" />
+                  <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+                </linearGradient>
+                <linearGradient id="shineGrad" x1="0%" y1="20%" x2="100%" y2="80%">
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+                  <stop offset="50%" id="shineMid" stop-color="#7AE8F8" stop-opacity="0.65" />
+                  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                </linearGradient>
+                <clipPath id="visorClip">
+                  <path d="M 29 51 Q 29 44 37 44 L 75 44 Q 83 44 83 51 L 81.5 58 Q 80 65 72 65 L 63 65 Q 58.5 65 56 59.5 Q 53.5 65 49 65 L 40 65 Q 32 65 30.5 58 Z" />
+                </clipPath>
+              </defs>
+
+              <!-- Payung Kecil (Muncul saat Suara Hujan Aktif) -->
+              <g id="propUmbrella" style="display:none;">
+                <path d="M 32 14 Q 56 -2 80 14 Z" fill="var(--robot-color, #22D3EE)" fill-opacity="0.45" stroke="var(--robot-light, #7AE8F8)" stroke-width="1.4" />
+                <line x1="56" y1="14" x2="56" y2="28" stroke="var(--robot-light, #7AE8F8)" stroke-width="1.5" />
+              </g>
+
+              <!-- Mahkota Emas (Muncul saat Semua Tugas Hari Ini Selesai) -->
+              <g id="propCrown" style="display:none;">
+                <path d="M 43 24 L 45 13 L 51 19 L 56 11 L 61 19 L 67 13 L 69 24 Z" fill="#FFD60A" stroke="#FF9F0A" stroke-width="1.2" />
+              </g>
+
+              <!-- Topi Tidur Kerucut / Nightcap (Diambil dari Balik Badan saat Mode Sleep!) -->
+              <g id="propSleepCap" style="display:none;">
+                <path d="M 34 27 Q 45 4 77 15 Q 65 20 68 27 Z" fill="#5E5CE6" stroke="var(--robot-light, #E2E8F0)" stroke-width="1.3" stroke-linejoin="round" />
+                <path d="M 32 27 Q 51 23 70 27" stroke="#F8FAFC" stroke-width="4.2" stroke-linecap="round" />
+                <circle cx="80" cy="15" r="4.5" fill="#F8FAFC" />
+                <circle cx="48" cy="18" r="1.4" fill="#FFD60A" />
+                <circle cx="58" cy="15" r="1.2" fill="#FFD60A" />
+              </g>
+
+              <!-- Telinga Kucing Kina Neko -->
+              <g id="nekoEars">
+                <path d="M 26 36 L 19 14 Q 19 11 22 12 L 40 28 Z" fill="url(#bodyGrad)" stroke="var(--robot-color, #22D3EE)" stroke-width="1.4" />
+                <path d="M 27 31 L 23 17 L 36 28 Z" fill="var(--robot-color, #22D3EE)" fill-opacity="0.38" />
+                <path d="M 86 36 L 93 14 Q 93 11 90 12 L 72 28 Z" fill="url(#bodyGrad)" stroke="var(--robot-color, #22D3EE)" stroke-width="1.4" />
+                <path d="M 85 31 L 89 17 L 76 28 Z" fill="var(--robot-color, #22D3EE)" fill-opacity="0.38" />
+              </g>
+
+              <!-- Antena (Hanya pada mode 'robot') -->
+              <g id="antennaGroup" style="display:none;">
+                <line x1="56" y1="29" x2="56" y2="16" stroke="#64748B" stroke-width="2.4" stroke-linecap="round" />
+                <circle id="antennaBall" cx="56" cy="14" r="3.4" fill="var(--robot-light, #7AE8F8)" />
+              </g>
+
+              <!-- Badan Utama -->
+              <rect id="bodyBase" x="22" y="28" width="68" height="66" rx="24" fill="url(#bodyGrad)" />
+              <rect id="bodyRimIdle" x="22" y="28" width="68" height="66" rx="24" stroke="var(--robot-color, #22D3EE)" stroke-width="1.4" fill="none" />
+              <rect id="bodyHighlight" x="33" y="33" width="30" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.11" />
+
+              <!-- Ikat Kepala Semangat (Muncul saat Pomodoro Fokus Aktif) -->
+              <g id="propHeadband" style="display:none;">
+                <path d="M 23 41 Q 56 38 89 41" stroke="#FF453A" stroke-width="4.5" stroke-linecap="round" />
+                <circle cx="56" cy="39.5" r="3.2" fill="#FFFFFF" />
+              </g>
+
+              <!-- Kumis Kucing (2 Kiri & 2 Kanan) -->
+              <g id="catWhiskers">
+                <path d="M 23 68 Q 14 66 9 65" stroke="var(--robot-light, #E2E8F0)" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+                <path d="M 23 73 Q 14 73.5 8 75" stroke="var(--robot-light, #E2E8F0)" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+                <path d="M 89 68 Q 98 66 103 65" stroke="var(--robot-light, #E2E8F0)" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+                <path d="M 89 73 Q 98 73.5 104 75" stroke="var(--robot-light, #E2E8F0)" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+              </g>
+
+              <!-- Visor & Mata Kucing -->
+              <g id="visorGroup">
+                <path d="M 29 51 Q 29 44 37 44 L 75 44 Q 83 44 83 51 L 81.5 58 Q 80 65 72 65 L 63 65 Q 58.5 65 56 59.5 Q 53.5 65 49 65 L 40 65 Q 32 65 30.5 58 Z" fill="#05070A" />
+                <path d="M 29 51 Q 29 44 37 44 L 75 44 Q 83 44 83 51 L 81.5 58 Q 80 65 72 65 L 63 65 Q 58.5 65 56 59.5 Q 53.5 65 49 65 L 40 65 Q 32 65 30.5 58 Z" fill="url(#visorTintGrad)" />
+
+                <!-- Mata Kucing Digital di Dalam Visor -->
+                <g id="kinaEyes" clip-path="url(#visorClip)">
+                  <!-- Mata Normal -->
+                  <g id="eyesNormal">
+                    <ellipse id="eyeL" cx="42" cy="54" rx="4.3" ry="5.3" fill="var(--robot-light, #7AE8F8)" />
+                    <circle id="pupilL" cx="40.8" cy="52" r="1.5" fill="#FFFFFF" />
+                    <ellipse id="eyeR" cx="70" cy="54" rx="4.3" ry="5.3" fill="var(--robot-light, #7AE8F8)" />
+                    <circle id="pupilR" cx="68.8" cy="52" r="1.5" fill="#FFFFFF" />
+                  </g>
+                  <!-- Mata Senang / Merem Sebelah / Tidur / Pusing -->
+                  <g id="eyesExpressive" style="display:none;">
+                    <path id="expEyeL" d="M 37 55 Q 42 49 47 55" stroke="var(--robot-light, #7AE8F8)" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                    <path id="expEyeR" d="M 65 55 Q 70 49 75 55" stroke="var(--robot-light, #7AE8F8)" stroke-width="2.4" stroke-linecap="round" fill="none" />
+                  </g>
+                  <!-- Rona Pipi Pink -->
+                  <ellipse cx="34" cy="59" rx="3.3" ry="1.6" fill="#FF375F" fill-opacity="0.58" />
+                  <ellipse cx="78" cy="59" rx="3.3" ry="1.6" fill="#FF375F" fill-opacity="0.58" />
+                  <!-- Garis Laser Scanner Sistem -->
+                  <line id="sysScanLine" x1="29" y1="45" x2="83" y2="45" stroke="#30D158" stroke-width="2" style="display:none;" />
+                </g>
+
+                <!-- Sapuan Kilau Visor -->
+                <g clip-path="url(#visorClip)">
+                  <rect id="shineBar" x="-45" y="36" width="32" height="40" transform="skewX(-25)" fill="url(#shineGrad)" />
+                </g>
+                <line id="glintLine" x1="36" y1="48" x2="42" y2="48" stroke="#E0FBFF" stroke-width="1.8" stroke-linecap="round" opacity="0.8" />
+              </g>
+
+              <!-- Mulut Kucing (ω) + Lidah Pink Kecil Saat Terbuka Senyum -->
+              <path id="catTongue" d="M 52 76.2 Q 56 83.5 60 76.2 Z" fill="#FF6B8B" style="display:none;" />
+              <path id="mouthPath" d="M 48 75.5 Q 52 79.8 56 76 Q 60 79.8 64 75.5" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+
+              <!-- Headphone Cyber (Dipasang dengan Animasi Paw saat Musik Berputar!) -->
+              <g id="propHeadphones" style="display:none;">
+                <path d="M 20 54 C 17 20, 95 20, 92 54" stroke="var(--robot-color, #22D3EE)" stroke-width="3.6" stroke-linecap="round" fill="none" />
+                <rect x="14" y="45" width="9" height="19" rx="4.5" fill="#1E293B" stroke="var(--robot-light, #7AE8F8)" stroke-width="1.5" />
+                <rect x="89" y="45" width="9" height="19" rx="4.5" fill="#1E293B" stroke="var(--robot-light, #7AE8F8)" stroke-width="1.5" />
+              </g>
+
+              <!-- 2 Paw Bulat Imut di Bagian Bawah Badan -->
+              <g id="pawLeft">
+                <ellipse cx="36" cy="92" rx="8.5" ry="6.5" fill="url(#bodyGrad)" stroke="var(--robot-color, #22D3EE)" stroke-width="1.4" />
+                <circle cx="33.5" cy="91.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+                <circle cx="36" cy="90.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+                <circle cx="38.5" cy="91.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+              </g>
+              <g id="pawRight">
+                <ellipse cx="76" cy="92" rx="8.5" ry="6.5" fill="url(#bodyGrad)" stroke="var(--robot-color, #22D3EE)" stroke-width="1.4" />
+                <circle cx="73.5" cy="91.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+                <circle cx="76" cy="90.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+                <circle cx="78.5" cy="91.5" r="1.3" fill="var(--robot-light, #7AE8F8)" opacity="0.65" />
+              </g>
+
+              <!-- Cangkir Kopi/Teh Hangat (Muncul saat Istirahat / Break Pomodoro) -->
+              <g id="propMug" style="display:none;">
+                <rect x="70" y="76" width="13" height="14" rx="3" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2" />
+                <path d="M 83 79 Q 87 79 87 83 Q 87 87 83 87" stroke="#F8FAFC" stroke-width="1.8" fill="none" />
+                <path d="M 74 73 Q 75 69 73 66 M 79 73 Q 80 69 78 66" stroke="#E2E8F0" stroke-width="1.1" stroke-linecap="round" opacity="0.75" />
+              </g>
+
+              <!-- Granat / Bom Asap Kartun (Diambil & Dibanting ke Lantai saat Tutup Kina!) -->
+              <g id="propGrenade" style="display:none;transform-origin:74px 86px;">
+                <rect x="71" y="75" width="6" height="4" rx="1.2" fill="#94A3B8" stroke="#E2E8F0" stroke-width="1" />
+                <circle cx="78" cy="75" r="2.8" fill="none" stroke="#FFD60A" stroke-width="1.4" />
+                <ellipse cx="74" cy="85" rx="7.5" ry="9" fill="#334155" stroke="#FFD60A" stroke-width="1.5" />
+                <line x1="67" y1="85" x2="81" y2="85" stroke="#FF453A" stroke-width="2" />
+              </g>
+            </svg>
+
+            <!-- Cincin Progres Pomodoro -->
+            <svg id="pomoRingSvg" width="124" height="158" viewBox="-6 -26 124 158" fill="none" style="position:absolute;inset:0;pointer-events:none;display:none;">
+              <rect id="bodyRimProgress" x="22" y="28" width="68" height="66" rx="24"
+                    stroke="#FF453A" stroke-width="2.6" fill="none"
+                    stroke-linecap="round"
+                    pathLength="1"
+                    stroke-dasharray="1"
+                    stroke-dashoffset="0"
+                    style="transition: stroke-dashoffset 0.35s linear, stroke 0.35s ease;" />
+            </svg>
+
+            <!-- Not Musik ♪ ♫ -->
+            <div id="note1" class="music-note">♪</div>
+            <div id="note2" class="music-note">♫</div>
+
+            <!-- Balon Tidur Zzz & Pop-up Aksesoris -->
+            <div id="sleepZzz">Zzz…</div>
+            <div id="actionPropBadge"></div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay Ledakan Kartun & Kepulan Asap Berlapis (60fps GPU, Tanpa Kepotong Frame) -->
+    <svg id="smokeOverlaySvg" viewBox="-6 -26 124 158" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="smokeGrad1" cx="46%" cy="42%" r="50%">
+          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+          <stop offset="52%" stop-color="#F1F5F9" stop-opacity="0.88" />
+          <stop offset="80%" stop-color="#CBD5E1" stop-opacity="0.38" />
+          <stop offset="100%" stop-color="#94A3B8" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="smokeGrad2" cx="50%" cy="46%" r="50%">
+          <stop offset="0%" stop-color="#F8FAFC" stop-opacity="0.96" />
+          <stop offset="55%" stop-color="#E2E8F0" stop-opacity="0.82" />
+          <stop offset="82%" stop-color="#94A3B8" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#64748B" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <!-- Kilatan Bintang Ledakan Kartun -->
+      <g id="cartoonBurst">
+        <polygon points="56,42 63,64 86,56 70,76 89,90 65,90 69,112 56,95 43,112 47,90 23,90 42,76 26,56 49,64" fill="#FF9F0A" stroke="#FFD60A" stroke-width="2" stroke-linejoin="round" />
+        <polygon points="56,52 61,68 77,62 65,76 78,86 62,86 64,100 56,89 48,100 50,86 34,86 47,76 35,62 51,68" fill="#FFFBEB" />
+      </g>
+      <!-- 7 Gumpalan Awan Asap Feathered (100% di dalam batas aman frame) -->
+      <g class="smoke-puff p1">
+        <circle cx="56" cy="74" r="28" fill="url(#smokeGrad1)" />
+      </g>
+      <g class="smoke-puff p2">
+        <circle cx="40" cy="72" r="23" fill="url(#smokeGrad2)" />
+      </g>
+      <g class="smoke-puff p3">
+        <circle cx="72" cy="72" r="23" fill="url(#smokeGrad2)" />
+      </g>
+      <g class="smoke-puff p4">
+        <circle cx="38" cy="86" r="21" fill="url(#smokeGrad1)" />
+      </g>
+      <g class="smoke-puff p5">
+        <circle cx="74" cy="86" r="21" fill="url(#smokeGrad1)" />
+      </g>
+      <g class="smoke-puff p6">
+        <circle cx="46" cy="56" r="22" fill="url(#smokeGrad1)" />
+      </g>
+      <g class="smoke-puff p7">
+        <circle cx="66" cy="56" r="22" fill="url(#smokeGrad2)" />
+      </g>
+    </svg>
+
+    <!-- Badge Bawah -->
+    <div id="badge"></div>
+  </div>
+
+  <script src="mascot.js"></script>
+</body>
+</html>

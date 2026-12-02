@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kina Genie Overlay</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      pointer-events: none;
+    }
+    #genieCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="genieCanvas" width="1" height="1"></canvas>
+  <script>
+    // ------------------------------------------------------------
+    //  GenieAnimator.swift -> WebGL / 2D Curved Liquid Mesh Engine
+    //  Implementasi 1:1 GenieGeometry (corong cair melengkung macOS)
+    // ------------------------------------------------------------
+    const canvas = document.getElementById('genieCanvas');
+    let gl = null;
+    let glProg = null;
+    let glPosBuf = null;
+    let glUvBuf = null;
+    let glIdxBuf = null;
+    let glTex = null;
+    let glUniformAlpha = null;
+    let glUniformTex = null;
+    let glMeshReady = false;
+    let ctx2d = null;
+
+    const COLS = 64;
+    const ROWS = 4;
+    let posArr = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+    let uvArr = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
+
+    function initRenderer() {
+      try {
+        gl = canvas.getContext('webgl', {
+          alpha: true,
+          premultipliedAlpha: true,
+          antialias: true,
+          preserveDrawingBuffer: false
+        });
+      } catch {}
+
+      if (gl) {
+        const vsSrc = `
+          attribute vec2 a_pos;
+          attribute vec2 a_uv;
+          varying vec2 v_uv;
+          void main() {
+            v_uv = a_uv;
+            gl_Position = vec4(a_pos, 0.0, 1.0);
+          }
+        `;
+        const fsSrc = `
+          precision mediump float;
+          varying vec2 v_uv;
+          uniform sampler2D u_tex;
+          uniform float u_alpha;
+          void main() {
+            vec4 c = texture2D(u_tex, v_uv);
+            gl_FragColor = c * u_alpha;
+          }
+        `;
+        const compile = (type, src) => {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+          return s;
+        };
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        if (vs && fs) {
+          glProg = gl.createProgram();
+          gl.attachShader(glProg, vs);
+          gl.attachShader(glProg, fs);
+          gl.linkProgram(glProg);
+          if (gl.getProgramParameter(glProg, gl.LINK_STATUS)) {
+            gl.useProgram(glProg);
+            glUniformAlpha = gl.getUniformLocation(glProg, 'u_alpha');
+            glUniformTex = gl.getUniformLocation(glProg, 'u_tex');
+            glPosBuf = gl.createBuffer();
+            glUvBuf = gl.createBuffer();
+            glIdxBuf = gl.createBuffer();
+
+            // Static grid UVs and triangle indices (64 columns x 4 rows)
+            let pIdx = 0;
+            for (let r = 0; r <= ROWS; r++) {
+              const v = r / ROWS;
+              for (let c = 0; c <= COLS; c++) {
+                const u = c / COLS;
+                uvArr[pIdx] = u;
+                uvArr[pIdx + 1] = v;
+                pIdx += 2;
+              }
+            }
+            const indices = [];
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) {
+                const i0 = r * (COLS + 1) + c;
+                const i1 = i0 + 1;
+                const i2 = i0 + (COLS + 1);
+                const i3 = i2 + 1;
+                indices.push(i0, i2, i1, i1, i2, i3);
+              }
+            }
+            gl.bindBuffer(gl.ARRAY_BUFFER, glUvBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, uvArr, gl.STATIC_DRAW);
+            const aUv = gl.getAttribLocation(glProg, 'a_uv');
+            gl.enableVertexAttribArray(aUv);
+            gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdxBuf);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            glMeshReady = true;
+            return;
+          }
+        }
+        gl = null;
+      }
+
+      if (!gl) {
+        ctx2d = canvas.getContext('2d', { alpha: true });
+      }
+    }
+
+    initRenderer();
+
+    function clamp01(x) {
+      return x < 0 ? 0 : (x > 1 ? 1 : x);
+    }
+
+    function easeHermite(t) {
+      return t * t * (3 - 2 * t);
+    }
+
+    function smoothStep(a, b, s) {
+      if (b - a < 0.001) return s >= a ? 1 : 0;
+      const t = clamp01((s - a) / (b - a));
+      return t * t * (3 - 2 * t);
+    }
+
+    // Exact GenieGeometry algorithm in top-down CSS pixel coordinates
+    function computeColumnEdges(p, rect, target, panelOnRight, elastic) {
+      const tx = target.x + target.width / 2;
+      const tMid = target.y + target.height / 2;
+      const tTop = tMid - target.height / 2;
+      const tBot = tMid + target.height / 2;
+      const W = rect.width;
+
+      const curve = easeHermite(clamp01(p / 0.5));
+      const slide = easeHermite(clamp01((p - 0.22) / 0.78));
+      const sNear = Math.max(0, panelOnRight ? (rect.x - tx) : (tx - (rect.x + W)));
+      const a = sNear * (1 - curve);
+      const b = sNear + (W * 0.7) * curve;
+      const slideDist = (sNear + W) * slide;
+
+      function edgeAtDist(s) {
+        const sc = Math.max(0, s - slideDist);
+        const f = smoothStep(a, b, sc);
+        const top = tTop + (rect.y - tTop) * f;
+        const bot = tBot + ((rect.y + rect.height) - tBot) * f;
+        const x = panelOnRight ? (tx + sc) : (tx - sc);
+        return { x, top, bot };
+      }
+
+      const sx = elastic ? elastic.sx : 1;
+      const sy = elastic ? elastic.sy : 1;
+      const anchorX = panelOnRight ? rect.x : (rect.x + W);
+      const anchorY = rect.y + rect.height / 2;
+
+      const edges = new Array(COLS + 1);
+      for (let c = 0; c <= COLS; c++) {
+        const worldX = rect.x + (W * c) / COLS;
+        const dist = panelOnRight ? (worldX - tx) : (tx - worldX);
+        const pt = edgeAtDist(dist);
+        edges[c] = {
+          x: anchorX + (pt.x - anchorX) * sx,
+          top: anchorY + (pt.top - anchorY) * sy,
+          bot: anchorY + (pt.bot - anchorY) * sy
+        };
+      }
+      return edges;
+    }
+
+    function drawFrameWebGL(edges, alpha, viewW, viewH) {
+      if (!gl || !glMeshReady || !glTex) return;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      let idx = 0;
+      for (let r = 0; r <= ROWS; r++) {
+        const vr = r / ROWS;
+        for (let c = 0; c <= COLS; c++) {
+          const e = edges[c];
+          const py = e.top + (e.bot - e.top) * vr;
+          const ndcX = (e.x / viewW) * 2 - 1;
+          const ndcY = 1 - (py / viewH) * 2;
+          posArr[idx] = ndcX;
+          posArr[idx + 1] = ndcY;
+          idx += 2;
+        }
+      }
+
+      gl.useProgram(glProg);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.DYNAMIC_DRAW);
+      const aPos = gl.getAttribLocation(glProg, 'a_pos');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.uniform1i(glUniformTex, 0);
+      gl.uniform1f(glUniformAlpha, alpha);
+
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, glIdxBuf);
+      gl.drawElements(gl.TRIANGLES, COLS * ROWS * 6, gl.UNSIGNED_SHORT, 0);
+    }
+
+    function drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr) {
+      if (!ctx2d) return;
+      const strips = 186;
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+      ctx2d.globalAlpha = alpha;
+
+      const tx = target.x + target.width / 2;
+      const tMid = target.y + target.height / 2;
+      const tTop = tMid - target.height / 2;
+      const tBot = tMid + target.height / 2;
+      const W = rect.width;
+      const curve = easeHermite(clamp01(p / 0.5));
+      const slide = easeHermite(clamp01((p - 0.22) / 0.78));
+      const sNear = Math.max(0, panelOnRight ? (rect.x - tx) : (tx - (rect.x + W)));
+      const a = sNear * (1 - curve);
+      const b = sNear + (W * 0.7) * curve;
+      const slideDist = (sNear + W) * slide;
+
+      const sx = elastic ? elastic.sx : 1;
+      const sy = elastic ? elastic.sy : 1;
+      const anchorX = panelOnRight ? rect.x : (rect.x + W);
+      const anchorY = rect.y + rect.height / 2;
+
+      for (let i = 0; i < strips; i++) {
+        const u0 = i / strips;
+        const u1 = (i + 1) / strips;
+        const wx0 = rect.x + u0 * W;
+        const wx1 = rect.x + u1 * W;
+
+        const d0 = panelOnRight ? (wx0 - tx) : (tx - wx0);
+        const d1 = panelOnRight ? (wx1 - tx) : (tx - wx1);
+
+        const sc0 = Math.max(0, d0 - slideDist);
+        const sc1 = Math.max(0, d1 - slideDist);
+        const f0 = smoothStep(a, b, sc0);
+        const f1 = smoothStep(a, b, sc1);
+
+        const rx0 = anchorX + ((panelOnRight ? tx + sc0 : tx - sc0) - anchorX) * sx;
+        const rx1 = anchorX + ((panelOnRight ? tx + sc1 : tx - sc1) - anchorX) * sx;
+        const top = anchorY + ((tTop + (rect.y - tTop) * (f0 + f1) * 0.5) - anchorY) * sy;
+        const bot = anchorY + ((tBot + ((rect.y + rect.height) - tBot) * (f0 + f1) * 0.5) - anchorY) * sy;
+
+        const dx = Math.min(rx0, rx1);
+        const dw = Math.max(0.8, Math.abs(rx1 - rx0) + 0.6);
+        const dh = Math.max(0.5, bot - top);
+        const imgSx = u0 * img.naturalWidth;
+        const imgSw = Math.max(1, (u1 - u0) * img.naturalWidth + 0.5);
+        ctx2d.drawImage(img, imgSx, 0, imgSw, img.naturalHeight, dx, top, dw, dh);
+      }
+      ctx2d.globalAlpha = 1;
+    }
+
+    let activeReqId = 0;
+    let rafId = null;
+
+    function releaseResources() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (gl && glTex) {
+        try { gl.deleteTexture(glTex); } catch {}
+        glTex = null;
+      }
+      if (gl) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      if (ctx2d) {
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      canvas.width = 1;
+      canvas.height = 1;
+    }
+
+    function renderStep(u, payload, img, viewW, viewH, dpr) {
+      const { rect, target, panelOnRight, direction } = payload;
+      let p = 0;
+      let alpha = 1;
+      let elastic = null;
+
+      if (direction === 'open') {
+        const funnelEnd = 0.84;
+        if (u < funnelEnd) {
+          const fu = clamp01(u / funnelEnd);
+          p = 1 - fu;
+          alpha = fu < 0.16 ? (fu / 0.16) : 1;
+        } else {
+          p = 0;
+          alpha = 1;
+          const v = clamp01((u - funnelEnd) / (1 - funnelEnd));
+          const wave = Math.sin(v * Math.PI);
+          elastic = {
+            sx: 1 + 0.018 * wave,
+            sy: 1 - 0.011 * wave
+          };
+        }
+      } else {
+        p = clamp01(u);
+        alpha = p >= 0.82 ? clamp01(1 - (p - 0.82) / 0.18) : 1;
+      }
+
+      if (gl && glMeshReady && glTex) {
+        const edges = computeColumnEdges(p, rect, target, panelOnRight, elastic);
+        drawFrameWebGL(edges, alpha, viewW, viewH);
+      } else {
+        drawFrame2D(img, p, rect, target, panelOnRight, elastic, alpha, dpr);
+      }
+    }
+
+    window.kacaAPI.onGenieCancel(() => {
+      activeReqId = -1;
+      releaseResources();
+    });
+
+    window.kacaAPI.onGeniePlay((payload) => {
+      if (!payload || !payload.dataUrl) {
+        window.kacaAPI.genieFinished(payload ? payload.reqId : 0);
+        return;
+      }
+
+      activeReqId = payload.reqId;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        if (activeReqId !== payload.reqId) return;
+
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const viewW = Math.max(1, payload.overlayWidth || window.innerWidth);
+        const viewH = Math.max(1, payload.overlayHeight || window.innerHeight);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+
+        if (gl && glMeshReady) {
+          if (glTex) {
+            try { gl.deleteTexture(glTex); } catch {}
+          }
+          glTex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, glTex);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        }
+
+        // Draw first frame immediately before revealing overlay window
+        renderStep(0, payload, img, viewW, viewH, dpr);
+        window.kacaAPI.genieStarted(payload.reqId);
+
+        const duration = Math.max(120, Number(payload.duration) || 380);
+        const startTs = performance.now();
+
+        function tick(now) {
+          if (activeReqId !== payload.reqId) return;
+          const u = clamp01((now - startTs) / duration);
+          renderStep(u, payload, img, viewW, viewH, dpr);
+          if (u < 1) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = null;
+            window.kacaAPI.genieFinished(payload.reqId);
+            setTimeout(() => {
+              if (activeReqId === payload.reqId) {
+                releaseResources();
+              }
+            }, 60);
+          }
+        }
+
+        rafId = requestAnimationFrame(tick);
+      };
+
+      img.onerror = () => {
+        if (activeReqId === payload.reqId) {
+          releaseResources();
+          window.kacaAPI.genieFinished(payload.reqId);
+        }
+      };
+
+      img.src = payload.dataUrl;
+    });
+  </script>
+</body>
+</html>

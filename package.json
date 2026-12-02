@@ -1,0 +1,22 @@
+{
+  "name": "kina-pet",
+  "productName": "Kina",
+  "version": "1.0.0",
+  "description": "Kina — Desktop Pet & Widget Produktivitas untuk Windows",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [
+    "kina",
+    "kina-pet",
+    "productivity",
+    "desktop-pet",
+    "widget"
+  ],
+  "author": "Player & Kina",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}
