@@ -324,16 +324,28 @@ function setOpenState(open, toRight) {
 let musicStopTimer = null;
 let musicVibeTimer = null;
 let musicVibeClearTimer = null;
+let musicVibeLiftTimer = null;
+let musicVibeLowerTimer = null;
 let musicVibeStep = 0;
 
-function clearMusicVibes() {
-  if (musicVibeClearTimer) {
-    clearTimeout(musicVibeClearTimer);
-    musicVibeClearTimer = null;
-  }
+function clearMusicVibes(immediate = false) {
+  if (musicVibeClearTimer) { clearTimeout(musicVibeClearTimer); musicVibeClearTimer = null; }
+  if (musicVibeLiftTimer) { clearTimeout(musicVibeLiftTimer); musicVibeLiftTimer = null; }
+  if (musicVibeLowerTimer) { clearTimeout(musicVibeLowerTimer); musicVibeLowerTimer = null; }
   stage.classList.remove('music-sway', 'music-headbang');
   pawLeft.classList.remove('paw-dance-l', 'paw-headbang-l');
   pawRight.classList.remove('paw-dance-r', 'paw-headbang-r');
+  if (immediate) {
+    pawLeft.classList.remove('paw-hp-hold');
+    pawRight.classList.remove('paw-hp-hold');
+  } else {
+    // Turunkan paw mulus kembali ke sisi badan lewat CSS transition
+    musicVibeLowerTimer = setTimeout(() => {
+      musicVibeLowerTimer = null;
+      pawLeft.classList.remove('paw-hp-hold');
+      pawRight.classList.remove('paw-hp-hold');
+    }, 18);
+  }
 }
 
 function scheduleNextMusicVibe() {
@@ -342,34 +354,40 @@ function scheduleNextMusicVibe() {
     musicVibeTimer = null;
   }
   if (!stage.classList.contains('music-grooving')) return;
-  const delay = 4200 + Math.floor(Math.random() * 2600);
+  const delay = 4800 + Math.floor(Math.random() * 2800);
   musicVibeTimer = setTimeout(() => {
     musicVibeTimer = null;
     if (!stage.classList.contains('music-grooving')) return;
     if (!isSleeping && !isDown && !hasActiveAgyClass()) {
-      clearMusicVibes();
+      clearMusicVibes(true);
       const mode = musicVibeStep % 3;
       musicVibeStep++;
       if (mode === 0) {
-        // Mata n n (^ w ^) + goyang kiri kanan ringan
+        // Mata n n (^ w ^) + goyang kiri-kanan santai (2 siklus x 1250ms = 2500ms -> balik 0,0 tanpa snap)
         showExpressiveEyes('happy', 2500);
         stage.classList.add('music-sway');
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2500);
       } else if (mode === 1) {
-        // Mata U U santai + paw memegang headphone sambil headbang ringan
-        showExpressiveEyes('sleep', 2500);
-        stage.classList.add('music-headbang');
-        pawLeft.classList.add('paw-headbang-l');
-        pawRight.classList.add('paw-headbang-r');
+        // Angkat paw mulus ke headphone (320ms), lalu headbang santai (3 x 880ms = 2640ms), lalu turunkan mulus
+        showExpressiveEyes('sleep', 2960);
+        pawLeft.classList.add('paw-hp-hold');
+        pawRight.classList.add('paw-hp-hold');
+        musicVibeLiftTimer = setTimeout(() => {
+          musicVibeLiftTimer = null;
+          if (!stage.classList.contains('music-grooving')) return;
+          stage.classList.add('music-headbang');
+          pawLeft.classList.add('paw-headbang-l');
+          pawRight.classList.add('paw-headbang-r');
+        }, 320);
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2960);
       } else {
-        // Mata n n + paw naik-turun mengikuti irama
-        showExpressiveEyes('happy', 2500);
+        // Mata n n + paw naik-turun lembut (3 siklus x 860ms = 2580ms -> balik 0,0 tanpa snap)
+        showExpressiveEyes('happy', 2580);
         stage.classList.add('music-sway');
         pawLeft.classList.add('paw-dance-l');
         pawRight.classList.add('paw-dance-r');
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2580);
       }
-      musicVibeClearTimer = setTimeout(() => {
-        clearMusicVibes();
-      }, 2550);
     }
     scheduleNextMusicVibe();
   }, delay);

@@ -158,12 +158,22 @@
             <span class="scrub-time" id="ytDurTime">00.00</span>
           </div>
 
-          <div class="transport-row" style="gap:20px;margin-top:2px;">
+          <div class="transport-row" style="gap:12px;margin-top:2px;">
             <button class="transport-btn" id="mediaPrevBtn" title="Lagu sebelumnya" style="font-size:17px;">⏮</button>
             <button class="transport-btn" id="ytBack10Btn" title="Mundur 10 detik" style="font-size:16px;">⏪</button>
             <button class="transport-btn main" id="ytPlayPauseBtn" title="Putar / Jeda" style="width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:18px;">▶</button>
             <button class="transport-btn" id="ytFwd10Btn" title="Maju 10 detik" style="font-size:16px;">⏩</button>
             <button class="transport-btn" id="mediaNextBtn" title="Lagu berikutnya" style="font-size:17px;">⏭</button>
+            <button class="transport-btn repeat-btn state-off" id="mediaRepeatBtn" data-repeat="off" title="Ulangi: Mati" aria-label="Mode Ulangi">
+              <svg class="repeat-svg" width="19" height="19" viewBox="0 0 24 24" fill="none">
+                <path d="M17 2L21 6L17 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3 11V9C3 7.34315 4.34315 6 6 6H21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M7 22L3 18L7 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M21 13V15C21 16.6569 19.6569 18 18 18H3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle class="repeat-one-dot" cx="12" cy="12" r="2.2" fill="currentColor"/>
+                <text class="repeat-one-num" x="12" y="14.5" text-anchor="middle" font-size="8.2" font-weight="800" fill="currentColor">1</text>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -655,9 +665,9 @@
             <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                 <div class="section-title">🔄 Pembaruan</div>
-                <span id="updVersionTag" style="font-size:11px;color:var(--sub-text);font-weight:600;">v1.0.4</span>
+                <span id="updVersionTag" style="font-size:11px;color:var(--sub-text);font-weight:600;">v1.0.5</span>
               </div>
-              <div id="updStatusText" style="font-size:11.5px;color:var(--sub-text);line-height:1.35;">Cek pembaruan modul &amp; installer langsung dari GitHub.</div>
+              <div id="updStatusText" style="font-size:11.5px;color:var(--sub-text);line-height:1.35;">Cek &amp; unduh pembaruan aplikasi secara otomatis.</div>
               <div class="upd-progress-wrap" id="updProgressWrap">
                 <div class="upd-progress-bar" id="updProgressBar"></div>
               </div>

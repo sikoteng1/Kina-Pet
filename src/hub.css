@@ -776,6 +776,32 @@ html, body {
   transform: scale(0.9);
 }
 
+/* Tombol Repeat 3-State: Off (biru gelap redup) -> All (biru aktif) -> One (biru aktif + angka 1) */
+.repeat-btn {
+  padding: 5px 7px;
+  border-radius: 9px;
+  color: rgba(10, 132, 255, 0.36);
+  transition: color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+.repeat-btn.state-off {
+  color: color-mix(in srgb, var(--accent) 36%, #0D1B2A);
+}
+.repeat-btn.state-off:hover {
+  color: color-mix(in srgb, var(--accent) 55%, #0D1B2A);
+}
+.repeat-btn.state-all,
+.repeat-btn.state-one {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.repeat-btn .repeat-one-dot,
+.repeat-btn .repeat-one-num {
+  display: none;
+}
+.repeat-btn.state-one .repeat-one-num {
+  display: block;
+}
+
 #ytWebviewWrap {
   position: relative;
   width: 100%;

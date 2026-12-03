@@ -212,7 +212,7 @@ function createUpdater({ app, APP_ROOT, INSTALL_ROOT, sendStatus, releaseBeforeE
       stage: 'checking',
       currentVersion: local.version,
       percent: 0,
-      message: 'Memeriksa pembaruan dari GitHub…'
+      message: 'Checking.'
     });
 
     try {
@@ -239,7 +239,7 @@ function createUpdater({ app, APP_ROOT, INSTALL_ROOT, sendStatus, releaseBeforeE
       const latestVersion = compareSemver(releaseVer, manifestVer) >= 0 ? releaseVer : manifestVer;
 
       if (!latestVersion || latestVersion === '0.0.0') {
-        return emit({ stage: 'error', message: 'Gagal membaca versi terbaru dari GitHub.' });
+        return emit({ stage: 'error', message: 'Gagal memeriksa versi terbaru.' });
       }
 
       const setupAsset = releaseData && Array.isArray(releaseData.assets)
@@ -306,7 +306,7 @@ function createUpdater({ app, APP_ROOT, INSTALL_ROOT, sendStatus, releaseBeforeE
       signal
     });
     if (listRes.statusCode !== 200) {
-      throw new Error(`GitHub API HTTP ${listRes.statusCode}`);
+      throw new Error(`Server update HTTP ${listRes.statusCode}`);
     }
     const entries = JSON.parse(listRes.body.toString('utf8'));
     if (!Array.isArray(entries)) throw new Error('Daftar file src tidak valid');

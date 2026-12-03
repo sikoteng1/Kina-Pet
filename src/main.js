@@ -1697,8 +1697,20 @@ while ($true) {
             $sec = [double]($cmd.Substring(5))
             $ticks = [int64]($sec * 10000000)
             $null = Await ($session.TryChangePlaybackPositionAsync($ticks)) ([bool])
+        } elseif ($cmd.StartsWith('REPEAT:')) {
+            $rm = $cmd.Substring(7).ToUpper()
+            try {
+                if ($rm -eq 'LIST') {
+                    $null = Await ($session.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]::List)) ([bool])
+                } elseif ($rm -eq 'TRACK') {
+                    $null = Await ($session.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]::Track)) ([bool])
+                } else {
+                    $null = Await ($session.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]::None)) ([bool])
+                }
+            } catch {}
         }
 
+        $isSkipCmd = ($cmd -eq 'NEXT' -or $cmd -eq 'PREV')
         $info = $session.GetPlaybackInfo()
         $tl = $session.GetTimelineProperties()
         $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -1707,7 +1719,7 @@ while ($true) {
         $appId = if ($session.SourceAppUserModelId) { $session.SourceAppUserModelId } else { "" }
         $trackKey = "$appId|$title|$artist"
 
-        if ($trackKey -ne $lastTrackKey) {
+        if (-not $isSkipCmd -and $trackKey -ne $lastTrackKey) {
             $lastTrackKey = $trackKey
             $cachedThumb = ""
             if ($null -ne $props.Thumbnail) {
@@ -1774,10 +1786,10 @@ function clearMediaFollowUps() {
   }
 }
 
-function sendStatusIfIdle() {
+function sendStatusIfIdle(force = false) {
   if (!smtcProc || !smtcProc.stdin.writable || isDeepSleeping) return;
-  if (statusInFlight && (Date.now() - statusSentAt < 4000)) return;
-  const cmd = (hubState.isOpen && hubState.tab === 'control' && (++pollCount % 6 === 0)) ? 'STATUSX' : 'STATUS';
+  if (!force && statusInFlight && (Date.now() - statusSentAt < 3500)) return;
+  const cmd = (!force && hubState.isOpen && hubState.tab === 'control' && (++pollCount % 12 === 0)) ? 'STATUSX' : 'STATUS';
   statusInFlight = true;
   statusSentAt = Date.now();
   smtcProc.stdin.write(cmd + '\n');
@@ -1875,12 +1887,12 @@ function sendSmtcCommand(cmd) {
     statusInFlight = true;
     statusSentAt = Date.now();
     smtcProc.stdin.write(cmd + '\n');
-    const isMediaCmd = cmd === 'TOGGLE' || cmd === 'PLAY' || cmd === 'PAUSE' || cmd === 'NEXT' || cmd === 'PREV' || cmd.startsWith('SEEK:');
+    const isMediaCmd = cmd === 'TOGGLE' || cmd === 'PLAY' || cmd === 'PAUSE' || cmd === 'NEXT' || cmd === 'PREV' || cmd.startsWith('SEEK:') || cmd.startsWith('REPEAT:');
     if (isMediaCmd) {
       clearMediaFollowUps();
-      for (const delay of [300, 700, 1200, 2000]) {
+      for (const delay of [160, 420, 850, 1500, 2400]) {
         mediaFollowUpTimers.push(setTimeout(() => {
-          sendStatusIfIdle();
+          sendStatusIfIdle(delay <= 500);
         }, delay));
       }
     }

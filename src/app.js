@@ -693,11 +693,49 @@ function updateScrubBarDOM() {
   document.getElementById('ytScrubFill').style.width = (frac * 100).toFixed(1) + '%';
 }
 
-// Interpolator 1 detik agar time bar YouTube di Chrome berjalan mulus real-time
+let repeatMode = 'off'; // 'off' | 'all' | 'one'
+let repeatLastLoopAt = 0;
+
+function renderRepeatButton() {
+  const btn = document.getElementById('mediaRepeatBtn');
+  if (!btn) return;
+  btn.classList.remove('state-off', 'state-all', 'state-one');
+  btn.classList.add('state-' + repeatMode);
+  btn.setAttribute('data-repeat', repeatMode);
+  const titles = {
+    off: 'Ulangi: Mati (klik untuk ulangi daftar)',
+    all: 'Ulangi Semua Aktif (klik untuk ulangi 1 lagu)',
+    one: 'Ulangi 1 Lagu Aktif (klik untuk matikan)'
+  };
+  btn.title = titles[repeatMode] || titles.off;
+}
+
+const mediaRepeatBtn = document.getElementById('mediaRepeatBtn');
+if (mediaRepeatBtn) {
+  mediaRepeatBtn.addEventListener('click', () => {
+    const order = ['off', 'all', 'one'];
+    repeatMode = order[(order.indexOf(repeatMode) + 1) % order.length];
+    renderRepeatButton();
+    const smtcMode = repeatMode === 'one' ? 'TRACK' : (repeatMode === 'all' ? 'LIST' : 'NONE');
+    window.kacaAPI.sendMediaCmd('REPEAT:' + smtcMode);
+  });
+}
+
+// Interpolator 1 detik agar time bar YouTube di Chrome berjalan mulus real-time + fallback Repeat One
 setInterval(() => {
   if (mediaState.hasSession && mediaState.playing && mediaState.duration > 0) {
     mediaState.position = Math.min(mediaState.duration, (Number(mediaState.position) || 0) + 1);
     updateScrubBarDOM();
+    if (repeatMode === 'one' && mediaState.duration > 4 && mediaState.position >= mediaState.duration - 0.9) {
+      const appLower = (mediaState.app || '').toLowerCase();
+      const isBrowser = appLower.includes('chrome') || appLower.includes('edge') || appLower.includes('firefox') || appLower.includes('brave') || appLower.includes('opera');
+      if (isBrowser && Date.now() - repeatLastLoopAt > 2500) {
+        repeatLastLoopAt = Date.now();
+        mediaState.position = 0;
+        updateScrubBarDOM();
+        window.kacaAPI.sendMediaCmd('SEEK:0');
+      }
+    }
   }
 }, 1000);
 
@@ -3178,16 +3216,40 @@ const updCheckBtn = document.getElementById('updCheckBtn');
 const updInstallBtn = document.getElementById('updInstallBtn');
 const updCancelBtn = document.getElementById('updCancelBtn');
 
+let updCheckingTimer = null;
+let updCheckingStep = 1;
+
+function stopUpdCheckingDots() {
+  if (updCheckingTimer) {
+    clearInterval(updCheckingTimer);
+    updCheckingTimer = null;
+  }
+}
+
 function renderUpdaterStatus(st) {
   if (!st || !updStatusText) return;
   if (updVersionTag && st.currentVersion) {
     updVersionTag.textContent = `v${st.currentVersion}`;
   }
-  if (st.message) {
-    updStatusText.textContent = st.message;
+  const checking = st.stage === 'checking';
+  if (checking) {
+    if (!updCheckingTimer) {
+      updCheckingStep = 1;
+      updStatusText.textContent = 'Checking.';
+      updCheckingTimer = setInterval(() => {
+        updCheckingStep = (updCheckingStep % 3) + 1;
+        if (updStatusText) {
+          updStatusText.textContent = 'Checking' + '.'.repeat(updCheckingStep);
+        }
+      }, 1000);
+    }
+  } else {
+    stopUpdCheckingDots();
+    if (st.message) {
+      updStatusText.textContent = st.message;
+    }
   }
   const busy = st.stage === 'downloading' || st.stage === 'validating' || st.stage === 'installing';
-  const checking = st.stage === 'checking';
   if (updProgressWrap && updProgressBar) {
     updProgressWrap.classList.toggle('active', busy);
     updProgressBar.style.width = `${Math.max(0, Math.min(100, Number(st.percent) || 0))}%`;
