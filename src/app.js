@@ -2828,40 +2828,150 @@ async function refreshWeather(force = false) {
 document.getElementById('wxRefreshBtn').addEventListener('click', () => refreshWeather(true));
 
 // ============================================================
-//  9. MODUL PENGATURAN (Tema Widget, Outline, Badan, & Mode Hemat Daya)
+//  9. MODUL PENGATURAN (Tema Widget/Outline/Body + Color Wheel + Save/Reset)
 // ============================================================
+const DEFAULT_THEME = { widget: 0x0A84FF, robot: 0x22D3EE, body: 0x2B3548 };
+const selectedThemeTargets = new Set(['widget']);
+let wheelHSV = { h: 211, s: 0.96, v: 1.0 };
+
+function hsvToRgbInt(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (h < 60) { r1 = c; g1 = x; }
+  else if (h < 120) { r1 = x; g1 = c; }
+  else if (h < 180) { g1 = c; b1 = x; }
+  else if (h < 240) { g1 = x; b1 = c; }
+  else if (h < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const r = Math.round((r1 + m) * 255);
+  const g = Math.round((g1 + m) * 255);
+  const b = Math.round((b1 + m) * 255);
+  return (r << 16) | (g << 8) | b;
+}
+
+function rgbIntToHsv(num) {
+  const n = (Number(num) || 0) & 0xFFFFFF;
+  const r = ((n >> 16) & 0xFF) / 255;
+  const g = ((n >> 8) & 0xFF) / 255;
+  const b = (n & 0xFF) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0.0001) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function drawColorWheelCanvas() {
+  const canvas = document.getElementById('colorWheelCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.min(cx, cy) - 1;
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+  const val = Math.max(0.12, wheelHSV.v);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const dist = Math.hypot(dx, dy);
+      const idx = (y * w + x) * 4;
+      if (dist <= radius) {
+        let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        if (deg < 0) deg += 360;
+        const sat = Math.min(1, dist / radius);
+        const rgb = hsvToRgbInt(deg, sat, val);
+        data[idx] = (rgb >> 16) & 0xFF;
+        data[idx + 1] = (rgb >> 8) & 0xFF;
+        data[idx + 2] = rgb & 0xFF;
+        data[idx + 3] = dist > radius - 1.2 ? Math.round(Math.max(0, (radius - dist) / 1.2) * 255) : 255;
+      } else {
+        data[idx + 3] = 0;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function syncWheelCursorFromHSV() {
+  const canvas = document.getElementById('colorWheelCanvas');
+  const cursor = document.getElementById('colorWheelCursor');
+  const valEl = document.getElementById('colorWheelVal');
+  const preview = document.getElementById('colorWheelPreview');
+  const hexIn = document.getElementById('themeHexInput');
+  if (!canvas || !cursor) return;
+
+  const r = (canvas.width / 2) - 2;
+  const rad = (wheelHSV.h * Math.PI) / 180;
+  const dist = wheelHSV.s * r;
+  cursor.style.left = `${(canvas.width / 2) + Math.cos(rad) * dist}px`;
+  cursor.style.top = `${(canvas.height / 2) + Math.sin(rad) * dist}px`;
+
+  const hexNum = hsvToRgbInt(wheelHSV.h, wheelHSV.s, wheelHSV.v);
+  const hexStr = intToHex(hexNum);
+  cursor.style.background = hexStr;
+  if (valEl) valEl.value = String(Math.round(wheelHSV.v * 100));
+  if (preview) preview.style.background = hexStr;
+  if (hexIn && document.activeElement !== hexIn) {
+    hexIn.value = hexStr;
+  }
+}
+
+async function applyWheelColorToSelectedTargets(hexNum, persist = true) {
+  const targets = selectedThemeTargets.size ? Array.from(selectedThemeTargets) : ['widget'];
+  const keyMap = { widget: 'theme.widget', robot: 'theme.robot', body: 'theme.body' };
+  for (const t of targets) {
+    const k = keyMap[t];
+    if (!k) continue;
+    prefs[k] = hexNum;
+    if (persist) {
+      prefs = await window.kacaAPI.setPref(k, hexNum);
+    }
+  }
+  applyThemeFromPrefs();
+  renderThemeDotsAndButtons();
+}
+
+function renderThemeDotsAndButtons() {
+  const wHex = prefs['theme.widget'] || DEFAULT_THEME.widget;
+  const rHex = prefs['theme.robot'] || DEFAULT_THEME.robot;
+  const bHex = prefs['theme.body'] ?? DEFAULT_THEME.body;
+
+  const dotW = document.getElementById('ttDotWidget');
+  const dotR = document.getElementById('ttDotRobot');
+  const dotB = document.getElementById('ttDotBody');
+  if (dotW) dotW.style.background = intToHex(wHex);
+  if (dotR) dotR.style.background = intToHex(rHex);
+  if (dotB) dotB.style.background = intToHex(bHex);
+
+  document.querySelectorAll('[data-themetarget]').forEach(btn => {
+    const t = btn.getAttribute('data-themetarget');
+    btn.classList.toggle('active', selectedThemeTargets.has(t));
+  });
+}
+
 function renderSettingsTab() {
-  const wHex = prefs['theme.widget'] || 0x0A84FF;
-  const rHex = prefs['theme.robot'] || 0x22D3EE;
-  const bHex = prefs['theme.body'] ?? 0x2B3548;
-
-  document.getElementById('setWidgetHexInput').placeholder = intToHex(wHex);
-  document.getElementById('setRobotHexInput').placeholder = intToHex(rHex);
-  document.getElementById('setBodyHexInput').placeholder = intToHex(bHex);
-
-  const buildSwatches = (containerId, currentHex, prefKey) => {
-    const el = document.getElementById(containerId);
-    el.innerHTML = THEME_PRESETS.map(p => {
-      const sel = p.hex === currentHex;
-      const hexStr = intToHex(p.hex);
-      return `<button class="swatch-btn ${sel ? 'selected' : ''}" data-swhex="${p.hex}" title="${p.name}">
-        <span class="swatch-circle" style="background:${hexStr};color:${isLightHex(p.hex) ? '#111113' : '#fff'};">${sel ? '✓' : ''}</span>
-      </button>`;
-    }).join('');
-    el.querySelectorAll('[data-swhex]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const h = parseInt(btn.getAttribute('data-swhex'), 10);
-        prefs = await window.kacaAPI.setPref(prefKey, h);
-        applyThemeFromPrefs();
-        renderSettingsTab();
-        window.kacaAPI.triggerMascotAction({ type: 'set_color' });
-      });
-    });
-  };
-
-  buildSwatches('widgetSwatches', wHex, 'theme.widget');
-  buildSwatches('robotSwatches', rHex, 'theme.robot');
-  buildSwatches('bodySwatches', bHex, 'theme.body');
+  renderThemeDotsAndButtons();
+  const primaryTarget = selectedThemeTargets.has('widget') ? 'theme.widget'
+    : (selectedThemeTargets.has('robot') ? 'theme.robot' : 'theme.body');
+  const activeColor = prefs[primaryTarget] ?? DEFAULT_THEME.widget;
+  wheelHSV = rgbIntToHsv(activeColor);
+  if (wheelHSV.v < 0.12) wheelHSV.v = 0.12;
+  drawColorWheelCanvas();
+  syncWheelCursorFromHSV();
 
   // Mode Karakter
   const mMode = prefs['mascot.mode'] || 'kina';
@@ -2895,57 +3005,130 @@ function renderSettingsTab() {
   document.getElementById('setCityCurrent').textContent = `Tekan Enter untuk menyimpan. Sekarang: ${city}`;
 }
 
-document.getElementById('setWidgetHexInput').addEventListener('keydown', async (e) => {
-  if (e.key === 'Enter') {
-    const v = parseHexInput(e.target.value);
-    if (v !== null) {
-      prefs = await window.kacaAPI.setPref('theme.widget', v);
-      e.target.value = '';
-      applyThemeFromPrefs();
-      renderSettingsTab();
-      window.kacaAPI.triggerMascotAction({ type: 'set_color' });
+document.querySelectorAll('[data-themetarget]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = btn.getAttribute('data-themetarget');
+    if (selectedThemeTargets.has(t)) {
+      if (selectedThemeTargets.size > 1) selectedThemeTargets.delete(t);
+    } else {
+      selectedThemeTargets.add(t);
     }
-  }
+    renderSettingsTab();
+  });
 });
-document.getElementById('setRobotHexInput').addEventListener('keydown', async (e) => {
-  if (e.key === 'Enter') {
-    const v = parseHexInput(e.target.value);
-    if (v !== null) {
-      prefs = await window.kacaAPI.setPref('theme.robot', v);
-      e.target.value = '';
-      applyThemeFromPrefs();
-      renderSettingsTab();
-      window.kacaAPI.triggerMascotAction({ type: 'set_color' });
+
+(function bindColorWheel() {
+  const canvas = document.getElementById('colorWheelCanvas');
+  const valEl = document.getElementById('colorWheelVal');
+  const hexIn = document.getElementById('themeHexInput');
+  const statusEl = document.getElementById('themeSaveStatus');
+  if (!canvas) return;
+
+  let activePid = null;
+  let lastLivePush = 0;
+
+  const updateFromPointer = (clientX, clientY, commitNow) => {
+    const r = canvas.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const maxR = r.width / 2 - 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+    const sat = Math.min(1, Math.hypot(dx, dy) / Math.max(1, maxR));
+    wheelHSV.h = deg;
+    wheelHSV.s = sat;
+    syncWheelCursorFromHSV();
+    const hexNum = hsvToRgbInt(wheelHSV.h, wheelHSV.s, wheelHSV.v);
+    const now = Date.now();
+    if (commitNow || now - lastLivePush > 45) {
+      lastLivePush = now;
+      applyWheelColorToSelectedTargets(hexNum, commitNow);
     }
+    if (statusEl) statusEl.textContent = '';
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    activePid = e.pointerId;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    updateFromPointer(e.clientX, e.clientY, false);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (activePid !== e.pointerId) return;
+    updateFromPointer(e.clientX, e.clientY, false);
+  });
+  const endWheelDrag = (e) => {
+    if (activePid !== e.pointerId) return;
+    activePid = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    updateFromPointer(e.clientX, e.clientY, true);
+    window.kacaAPI.triggerMascotAction({ type: 'set_color' });
+  };
+  canvas.addEventListener('pointerup', endWheelDrag);
+  canvas.addEventListener('pointercancel', endWheelDrag);
+
+  if (valEl) {
+    valEl.addEventListener('input', (e) => {
+      wheelHSV.v = Math.max(0.12, Math.min(1, (parseInt(e.target.value, 10) || 100) / 100));
+      drawColorWheelCanvas();
+      syncWheelCursorFromHSV();
+      const hexNum = hsvToRgbInt(wheelHSV.h, wheelHSV.s, wheelHSV.v);
+      applyWheelColorToSelectedTargets(hexNum, false);
+      if (statusEl) statusEl.textContent = '';
+    });
+    valEl.addEventListener('change', () => {
+      const hexNum = hsvToRgbInt(wheelHSV.h, wheelHSV.s, wheelHSV.v);
+      applyWheelColorToSelectedTargets(hexNum, true);
+    });
   }
-});
-document.getElementById('setBodyHexInput').addEventListener('keydown', async (e) => {
-  if (e.key === 'Enter') {
-    const v = parseHexInput(e.target.value);
-    if (v !== null) {
-      prefs = await window.kacaAPI.setPref('theme.body', v);
-      e.target.value = '';
-      applyThemeFromPrefs();
-      renderSettingsTab();
+
+  if (hexIn) {
+    hexIn.addEventListener('keydown', async (e) => {
+      if (e.key !== 'Enter') return;
+      const v = parseHexInput(e.target.value);
+      if (v === null) return;
+      wheelHSV = rgbIntToHsv(v);
+      if (wheelHSV.v < 0.12) wheelHSV.v = 0.12;
+      drawColorWheelCanvas();
+      syncWheelCursorFromHSV();
+      await applyWheelColorToSelectedTargets(v, true);
       window.kacaAPI.triggerMascotAction({ type: 'set_color' });
-    }
+    });
   }
-});
-document.getElementById('setMatchColorBtn').addEventListener('click', async () => {
-  const w = prefs['theme.widget'] || 0x0A84FF;
-  await window.kacaAPI.setPref('theme.robot', w);
-  prefs = await window.kacaAPI.setPref('theme.body', w);
-  applyThemeFromPrefs();
-  renderSettingsTab();
-  window.kacaAPI.triggerMascotAction({ type: 'set_color' });
-});
+})();
+
+const saveColorBtn = document.getElementById('setSaveColorBtn');
+if (saveColorBtn) {
+  saveColorBtn.addEventListener('click', async () => {
+    await window.kacaAPI.setPref('theme.widget', prefs['theme.widget'] ?? DEFAULT_THEME.widget);
+    await window.kacaAPI.setPref('theme.robot', prefs['theme.robot'] ?? DEFAULT_THEME.robot);
+    prefs = await window.kacaAPI.setPref('theme.body', prefs['theme.body'] ?? DEFAULT_THEME.body);
+    applyThemeFromPrefs();
+    renderSettingsTab();
+    window.kacaAPI.triggerMascotAction({ type: 'set_color' });
+    const statusEl = document.getElementById('themeSaveStatus');
+    if (statusEl) {
+      statusEl.textContent = 'Tersimpan ✓';
+      setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 2000);
+    }
+  });
+}
+
 document.getElementById('setResetColorBtn').addEventListener('click', async () => {
-  await window.kacaAPI.setPref('theme.widget', 0x0A84FF);
-  await window.kacaAPI.setPref('theme.robot', 0x22D3EE);
-  prefs = await window.kacaAPI.setPref('theme.body', 0x2B3548);
+  await window.kacaAPI.setPref('theme.widget', DEFAULT_THEME.widget);
+  await window.kacaAPI.setPref('theme.robot', DEFAULT_THEME.robot);
+  prefs = await window.kacaAPI.setPref('theme.body', DEFAULT_THEME.body);
   applyThemeFromPrefs();
   renderSettingsTab();
   window.kacaAPI.triggerMascotAction({ type: 'set_color' });
+  const statusEl = document.getElementById('themeSaveStatus');
+  if (statusEl) {
+    statusEl.textContent = 'Warna standar ✓';
+    setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 2000);
+  }
 });
 
 document.querySelectorAll('[data-mascotmode]').forEach(btn => {

@@ -119,6 +119,8 @@ function applyMascotPrefs(prefs) {
     nekoEars.style.display = isKina ? 'block' : 'none';
     kinaEyes.style.display = isKina ? 'block' : 'none';
     catWhiskers.style.display = isKina ? 'block' : 'none';
+    pawLeft.style.display = isKina ? '' : 'none';
+    pawRight.style.display = isKina ? '' : 'none';
     setMouth(isOpen, isOpen);
   }
 }
@@ -317,40 +319,117 @@ function setOpenState(open, toRight) {
 }
 
 // ------------------------------------------------------------
-//  Animasi Pasang / Lepas Headphone Saat Lagu Benar-Benar Terputar
+//  Animasi Pasang / Lepas Headphone & Variasi Joget Musik Berkala
 // ------------------------------------------------------------
+let musicStopTimer = null;
+let musicVibeTimer = null;
+let musicVibeClearTimer = null;
+let musicVibeStep = 0;
+
+function clearMusicVibes() {
+  if (musicVibeClearTimer) {
+    clearTimeout(musicVibeClearTimer);
+    musicVibeClearTimer = null;
+  }
+  stage.classList.remove('music-sway', 'music-headbang');
+  pawLeft.classList.remove('paw-dance-l', 'paw-headbang-l');
+  pawRight.classList.remove('paw-dance-r', 'paw-headbang-r');
+}
+
+function scheduleNextMusicVibe() {
+  if (musicVibeTimer) {
+    clearTimeout(musicVibeTimer);
+    musicVibeTimer = null;
+  }
+  if (!stage.classList.contains('music-grooving')) return;
+  const delay = 4200 + Math.floor(Math.random() * 2600);
+  musicVibeTimer = setTimeout(() => {
+    musicVibeTimer = null;
+    if (!stage.classList.contains('music-grooving')) return;
+    if (!isSleeping && !isDown && !hasActiveAgyClass()) {
+      clearMusicVibes();
+      const mode = musicVibeStep % 3;
+      musicVibeStep++;
+      if (mode === 0) {
+        // Mata n n (^ w ^) + goyang kiri kanan ringan
+        showExpressiveEyes('happy', 2500);
+        stage.classList.add('music-sway');
+      } else if (mode === 1) {
+        // Mata U U santai + paw memegang headphone sambil headbang ringan
+        showExpressiveEyes('sleep', 2500);
+        stage.classList.add('music-headbang');
+        pawLeft.classList.add('paw-headbang-l');
+        pawRight.classList.add('paw-headbang-r');
+      } else {
+        // Mata n n + paw naik-turun mengikuti irama
+        showExpressiveEyes('happy', 2500);
+        stage.classList.add('music-sway');
+        pawLeft.classList.add('paw-dance-l');
+        pawRight.classList.add('paw-dance-r');
+      }
+      musicVibeClearTimer = setTimeout(() => {
+        clearMusicVibes();
+      }, 2550);
+    }
+    scheduleNextMusicVibe();
+  }, delay);
+}
+
 function setMusicState(playing, ambientOn, rainOn) {
   const anyAudio = Boolean(playing || ambientOn);
   stage.classList.toggle('music-on', anyAudio);
   stage.classList.toggle('music-grooving', Boolean(playing));
   propUmbrella.style.display = rainOn ? 'block' : 'none';
 
-  // Headphone dipasang dengan animasi paw kanan merogoh ke belakang saat lagu bermain
-  if (playing && !headphonesOn) {
-    headphonesOn = true;
-    pawRight.classList.remove('reaching-hp');
-    pawLeft.classList.remove('reaching-hp');
-    propHeadphones.classList.remove('putting-on');
-    void pawRight.offsetWidth;
-    propHeadphones.style.display = 'block';
-    pawRight.classList.add('reaching-hp');
-    pawLeft.classList.add('reaching-hp');
-    propHeadphones.classList.add('putting-on');
-    showExpressiveEyes('happy', 1400);
-    setTimeout(() => {
+  if (playing) {
+    if (musicStopTimer) {
+      clearTimeout(musicStopTimer);
+      musicStopTimer = null;
+    }
+    if (!musicVibeTimer) {
+      scheduleNextMusicVibe();
+    }
+    // Pasang headphone hanya sekali saat musik baru mulai; jangan lepas-pasang saat ganti lagu
+    if (!headphonesOn) {
+      headphonesOn = true;
       pawRight.classList.remove('reaching-hp');
       pawLeft.classList.remove('reaching-hp');
-    }, 1500);
-  } else if (!playing && headphonesOn) {
-    headphonesOn = false;
-    pawRight.classList.add('reaching-hp');
-    setTimeout(() => {
-      propHeadphones.style.display = 'none';
       propHeadphones.classList.remove('putting-on');
-    }, 550);
-    setTimeout(() => {
-      pawRight.classList.remove('reaching-hp');
-    }, 1200);
+      void pawRight.offsetWidth;
+      propHeadphones.style.display = 'block';
+      pawRight.classList.add('reaching-hp');
+      pawLeft.classList.add('reaching-hp');
+      propHeadphones.classList.add('putting-on');
+      showExpressiveEyes('happy', 1400);
+      setTimeout(() => {
+        pawRight.classList.remove('reaching-hp');
+        pawLeft.classList.remove('reaching-hp');
+      }, 1500);
+    }
+  } else {
+    if (musicVibeTimer) {
+      clearTimeout(musicVibeTimer);
+      musicVibeTimer = null;
+    }
+    clearMusicVibes();
+    // Tunggu 2.4 detik sebelum lepas headphone agar transisi ganti lagu tidak lepas-pasang
+    if (headphonesOn && !musicStopTimer) {
+      musicStopTimer = setTimeout(() => {
+        musicStopTimer = null;
+        if (stage.classList.contains('music-grooving') || !headphonesOn) return;
+        headphonesOn = false;
+        pawRight.classList.add('reaching-hp');
+        setTimeout(() => {
+          if (!headphonesOn) {
+            propHeadphones.style.display = 'none';
+            propHeadphones.classList.remove('putting-on');
+          }
+        }, 550);
+        setTimeout(() => {
+          pawRight.classList.remove('reaching-hp');
+        }, 1200);
+      }, 2400);
+    }
   }
 }
 
@@ -669,7 +748,6 @@ stage.addEventListener('contextmenu', (e) => {
 stage.addEventListener('pointerdown', (e) => {
   if (e.button === 2) {
     e.preventDefault();
-    window.kacaAPI.mascotContextMenu();
     return;
   }
   if (e.button !== 0) return;

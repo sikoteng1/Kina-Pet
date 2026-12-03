@@ -2374,19 +2374,28 @@ function setMascotVisible(visible) {
   setPref('mascot.visible', Boolean(visible));
   if (!mascotWindow || mascotWindow.isDestroyed()) return;
   if (visible) {
+    if (hubState.isOpen) positionHub({ instant: true });
     const size = getMascotSize();
     const b = mascotWindow.getBounds();
     const clamped = clampMascotWindow(b.x, b.y);
     setWindowBoundsLocked(mascotWindow, clamped.x, clamped.y, size.width, size.height);
+    mascotMouseActive = null; // Paksa re-sync WS_EX_TRANSPARENT setelah showInactive
     mascotWindow.showInactive();
+    mascotWindow.setIgnoreMouseEvents(false);
+    mascotMouseActive = true;
     enforceMascotTopmost();
     setTimeout(enforceMascotTopmost, 60);
     setTimeout(enforceMascotTopmost, 200);
+    sendToMascot('mascot:set-open', { open: hubState.isOpen, toRight: hubState.opensToRight });
     sendToMascot('mascot:celebrate');
   } else {
+    isDraggingMascot = false;
+    didMoveMascot = false;
+    mascotMouseActive = false;
+    mascotWindow.setIgnoreMouseEvents(true);
     mascotWindow.hide();
+    if (hubState.isOpen) positionHub({ instant: true });
   }
-  if (hubState.isOpen) positionHub();
   updateMouseThrough();
   sendToHub('prefs:updated', prefs);
 }
@@ -2542,9 +2551,14 @@ ipcMain.handle('prefs:set', (_e, key, value) => {
 // Mascot interactions
 ipcMain.on('mascot:drag-start', () => startMascotDrag());
 ipcMain.on('mascot:drag-end', () => stopMascotDrag());
+let lastContextMenuAt = 0;
 ipcMain.on('mascot:context-menu', () => {
+  const now = Date.now();
+  if (now - lastContextMenuAt < 180) return;
+  lastContextMenuAt = now;
   if (mascotWindow && !mascotWindow.isDestroyed()) {
-    buildContextMenu().popup({ window: mascotWindow });
+    // Jangan ikat ke mascotWindow (focusable: false) agar TrackPopupMenu tidak langsung ter-cancel setelah showInactive
+    buildContextMenu().popup();
   }
 });
 

@@ -1282,6 +1282,90 @@ html, body {
   transform: scale(1.08);
 }
 
+/* Color Wheel & Multi-Select Tema Warna */
+.theme-target-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.theme-target-btn {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--row-bg);
+  color: var(--sub-text);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.theme-target-btn:hover {
+  background: var(--row-hover);
+}
+.theme-target-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.tt-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+.tt-check {
+  font-size: 10px;
+  opacity: 0;
+  color: var(--accent-soft);
+}
+.theme-target-btn.active .tt-check {
+  opacity: 1;
+}
+.color-wheel-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.color-wheel-wrap {
+  position: relative;
+  width: 152px;
+  height: 152px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+}
+#colorWheelCanvas {
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  display: block;
+}
+.color-wheel-cursor {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  left: 50%;
+  top: 50%;
+}
+.color-wheel-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .setting-row {
   display: flex;
   align-items: center;
