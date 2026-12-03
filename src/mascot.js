@@ -90,10 +90,14 @@ function setRobotAndBodyColors(accentInt, bodyInt) {
   document.getElementById('bodyStop1')?.setAttribute('stop-color', botStop);
 }
 
+let currentAnimSpeed = 0.85;
+
 function applyMascotPrefs(prefs) {
   if (!prefs) return;
   const s = Number(prefs['mascot.scale']) || 1.0;
+  currentAnimSpeed = Math.max(0.4, Math.min(1.6, Number(prefs['mascot.animSpeed']) || 0.85));
   stage.style.setProperty('--cur-scale', String(s));
+  stage.style.setProperty('--anim-speed', String(currentAnimSpeed));
   stage.style.transform = `scale(${s})`;
   setRobotAndBodyColors(prefs['theme.robot'] || 0x22D3EE, prefs['theme.body'] ?? 0x2B3548);
 
@@ -354,22 +358,27 @@ function scheduleNextMusicVibe() {
     musicVibeTimer = null;
   }
   if (!stage.classList.contains('music-grooving')) return;
-  const delay = 4800 + Math.floor(Math.random() * 2800);
+  const spd = Math.max(0.4, Math.min(1.6, Number(currentAnimSpeed) || 0.85));
+  const delay = Math.round((4600 + Math.floor(Math.random() * 2600)) / spd);
   musicVibeTimer = setTimeout(() => {
     musicVibeTimer = null;
     if (!stage.classList.contains('music-grooving')) return;
     if (!isSleeping && !isDown && !hasActiveAgyClass()) {
       clearMusicVibes(true);
+      const curSpd = Math.max(0.4, Math.min(1.6, Number(currentAnimSpeed) || 0.85));
       const mode = musicVibeStep % 3;
       musicVibeStep++;
       if (mode === 0) {
-        // Mata n n (^ w ^) + goyang kiri-kanan santai (2 siklus x 1250ms = 2500ms -> balik 0,0 tanpa snap)
-        showExpressiveEyes('happy', 2500);
+        // Mata n n (^ w ^) + goyang kiri-kanan santai (2 siklus x 1550ms -> balik 0,0 tanpa snap)
+        const dur = Math.round(3100 / curSpd);
+        showExpressiveEyes('happy', dur);
         stage.classList.add('music-sway');
-        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2500);
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), dur);
       } else if (mode === 1) {
-        // Angkat paw mulus ke headphone (320ms), lalu headbang santai (3 x 880ms = 2640ms), lalu turunkan mulus
-        showExpressiveEyes('sleep', 2960);
+        // Angkat paw mulus ke headphone, lalu headbang santai (3 x 1120ms), lalu turunkan mulus
+        const liftMs = Math.round(380 / curSpd);
+        const loopMs = Math.round(3360 / curSpd);
+        showExpressiveEyes('sleep', liftMs + loopMs);
         pawLeft.classList.add('paw-hp-hold');
         pawRight.classList.add('paw-hp-hold');
         musicVibeLiftTimer = setTimeout(() => {
@@ -378,15 +387,16 @@ function scheduleNextMusicVibe() {
           stage.classList.add('music-headbang');
           pawLeft.classList.add('paw-headbang-l');
           pawRight.classList.add('paw-headbang-r');
-        }, 320);
-        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2960);
+        }, liftMs);
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), liftMs + loopMs);
       } else {
-        // Mata n n + paw naik-turun lembut (3 siklus x 860ms = 2580ms -> balik 0,0 tanpa snap)
-        showExpressiveEyes('happy', 2580);
+        // Mata n n + paw naik-turun lembut (3 siklus x 1150ms -> balik 0,0 tanpa snap)
+        const dur = Math.round(3450 / curSpd);
+        showExpressiveEyes('happy', dur);
         stage.classList.add('music-sway');
         pawLeft.classList.add('paw-dance-l');
         pawRight.classList.add('paw-dance-r');
-        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), 2580);
+        musicVibeClearTimer = setTimeout(() => clearMusicVibes(false), dur);
       }
     }
     scheduleNextMusicVibe();
@@ -803,10 +813,18 @@ window.addEventListener('blur', finishPointerDrag);
 // ------------------------------------------------------------
 //  Bindings ke Main Process
 // ------------------------------------------------------------
-window.kacaAPI.getPrefs().then(applyMascotPrefs);
+let lastMascotPrefSig = '';
+window.kacaAPI.getPrefs().then((p) => {
+  lastMascotPrefSig = `${p?.['mascot.mode']}|${p?.['theme.robot']}|${p?.['theme.body']}|${p?.['mascot.customPath']}`;
+  applyMascotPrefs(p);
+});
 window.kacaAPI.onPrefsUpdated((prefs) => {
+  const sig = `${prefs?.['mascot.mode']}|${prefs?.['theme.robot']}|${prefs?.['theme.body']}|${prefs?.['mascot.customPath']}`;
   applyMascotPrefs(prefs);
-  squish();
+  if (sig !== lastMascotPrefSig) {
+    lastMascotPrefSig = sig;
+    squish();
+  }
 });
 window.kacaAPI.onMascotCelebrate(() => celebrate());
 window.kacaAPI.onMascotSquish(() => squish());

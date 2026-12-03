@@ -58,19 +58,19 @@
       transform-origin: 62px 122px;
     }
     #bobLayer {
-      animation: bobAnim 1.7s ease-in-out infinite alternate;
+      animation: bobAnim calc(1.85s / var(--anim-speed, 1)) ease-in-out infinite alternate;
     }
     #stage.sleeping #bobLayer {
-      animation: sleepBreath 3.2s ease-in-out infinite alternate;
+      animation: sleepBreath calc(3.2s / var(--anim-speed, 1)) ease-in-out infinite alternate;
     }
     #stage.music-grooving #bobLayer {
-      animation: grooveBob 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      animation: grooveBob calc(1.25s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
     }
     #stage.music-sway #bobLayer {
-      animation: musicSway 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: musicSway calc(1.55s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     #stage.music-headbang #bobLayer {
-      animation: musicHeadbang 0.88s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: musicHeadbang calc(1.12s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     @keyframes grooveBob {
       0%, 100% { transform: translateY(0px) rotate(0deg) scale(1, 1); }
@@ -90,10 +90,10 @@
       70% { transform: translateY(-2px) rotate(1.5deg) scale(0.994, 1.01); }
     }
     #pawLeft.paw-dance-l {
-      animation: pawDanceL 0.86s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: pawDanceL calc(1.15s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     #pawRight.paw-dance-r {
-      animation: pawDanceR 0.86s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: pawDanceR calc(1.15s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     @keyframes pawDanceL {
       0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
@@ -110,10 +110,10 @@
       transform: translate(11px, -34px) rotate(18deg);
     }
     #pawLeft.paw-headbang-l {
-      animation: pawHeadbangL 0.88s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: pawHeadbangL calc(1.12s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     #pawRight.paw-headbang-r {
-      animation: pawHeadbangR 0.88s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
+      animation: pawHeadbangR calc(1.12s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     @keyframes pawHeadbangL {
       0%, 100% { transform: translate(-11px, -34px) rotate(-18deg); }
@@ -210,10 +210,11 @@
       95% { transform: rotate(-1.8deg); }
     }
 
-    /* Paw Kiri & Kanan (Tangan Kucing) */
+    /* Paw Kiri & Kanan (Tangan Kucing — Transisi Halus di Semua Pose) */
     #pawLeft, #pawRight {
-      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform calc(0.46s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1), opacity calc(0.28s / var(--anim-speed, 1)) ease;
       transform-origin: center;
+      will-change: transform;
     }
     /* Pose Saat Panel Terbuka: Kedua paw diletakkan di sisi kiri & kanan badan Kina */
     #stage.panel-open #pawLeft {
@@ -224,83 +225,81 @@
     }
     /* Animasi Idle Garuk-Garuk Badan */
     #pawRight.scratching {
-      animation: scratchBody 1.35s ease-in-out forwards !important;
+      animation: scratchBody calc(1.75s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards !important;
     }
     @keyframes scratchBody {
-      0% { transform: translate(0, 0); }
-      18% { transform: translate(7px, -20px) rotate(22deg); }
-      30% { transform: translate(4px, -13px) rotate(10deg); }
-      44% { transform: translate(8px, -22px) rotate(25deg); }
-      58% { transform: translate(4px, -13px) rotate(10deg); }
-      72% { transform: translate(8px, -21px) rotate(24deg); }
-      85% { transform: translate(4px, -14px) rotate(12deg); }
-      100% { transform: translate(0, 0); }
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(7px, -19px) rotate(20deg); }
+      35% { transform: translate(4px, -14px) rotate(12deg); }
+      50% { transform: translate(8px, -21px) rotate(22deg); }
+      65% { transform: translate(4px, -14px) rotate(12deg); }
+      80% { transform: translate(7px, -19px) rotate(19deg); }
     }
-    /* Animasi Paw Merogoh ke Belakang & Pasang Headphone (1.45 detik) */
+    /* Animasi Paw Merogoh ke Belakang & Pasang Headphone */
     #pawRight.reaching-hp {
-      animation: reachHeadphone 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+      animation: reachHeadphone calc(1.65s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
     }
     #pawLeft.reaching-hp {
-      animation: assistHeadphone 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+      animation: assistHeadphone calc(1.65s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
     }
     @keyframes reachHeadphone {
-      0% { transform: translate(0, 0); }
-      28% { transform: translate(-14px, -8px) scale(0.85); opacity: 0.7; } /* rogoh ke belakang */
-      58% { transform: translate(14px, -54px) rotate(30deg); opacity: 1; } /* angkat headphone ke atas telinga */
-      82% { transform: translate(11px, -42px) rotate(15deg); }
-      100% { transform: translate(0, 0); }
+      0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+      26% { transform: translate(-12px, -8px) scale(0.88); opacity: 0.78; }
+      58% { transform: translate(13px, -50px) rotate(26deg) scale(1); opacity: 1; }
+      80% { transform: translate(10px, -38px) rotate(14deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
     }
     @keyframes assistHeadphone {
-      0%, 35% { transform: translate(0, 0); }
-      62% { transform: translate(-12px, -46px) rotate(-25deg); }
-      84% { transform: translate(-10px, -38px) rotate(-12deg); }
-      100% { transform: translate(0, 0); }
+      0%, 30% { transform: translate(0, 0) rotate(0deg); }
+      60% { transform: translate(-11px, -42px) rotate(-22deg); }
+      82% { transform: translate(-8px, -32px) rotate(-10deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
     }
     /* Animasi Headphone Turun ke Kepala */
     #propHeadphones {
-      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+      transition: transform calc(0.48s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1), opacity calc(0.35s / var(--anim-speed, 1)) ease;
       transform-origin: 56px 35px;
     }
     #propHeadphones.putting-on {
-      animation: headphoneAppear 1.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      animation: headphoneAppear calc(1.65s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     @keyframes headphoneAppear {
-      0%, 28% { opacity: 0; transform: translate(12px, 32px) scale(0.5); }
-      58% { opacity: 1; transform: translate(0px, -12px) scale(1.06); }
-      82% { opacity: 1; transform: translate(0px, 2px) scale(0.98); }
+      0%, 26% { opacity: 0; transform: translate(10px, 28px) scale(0.55); }
+      58% { opacity: 1; transform: translate(0px, -10px) scale(1.04); }
+      82% { opacity: 1; transform: translate(0px, 1.5px) scale(0.99); }
       100% { opacity: 1; transform: translate(0px, 0px) scale(1); }
     }
 
     /* Animasi Ambil & Pasang Topi Tidur dari Balik Badan (Stay di Layar!) */
     #pawRight.reaching-cap {
-      animation: reachSleepCap 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+      animation: reachSleepCap calc(1.5s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
     }
     #propSleepCap {
       transform-origin: 56px 26px;
     }
     #propSleepCap.putting-on-cap {
-      animation: sleepCapAppear 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      animation: sleepCapAppear calc(1.5s / var(--anim-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     #propSleepCap.taking-off-cap {
-      animation: sleepCapRemove 0.75s ease-in forwards;
+      animation: sleepCapRemove calc(0.85s / var(--anim-speed, 1)) cubic-bezier(0.4, 0, 0.2, 1) forwards;
     }
     @keyframes reachSleepCap {
-      0% { transform: translate(0, 0); }
-      28% { transform: translate(-14px, -8px) scale(0.85); opacity: 0.7; } /* rogoh ke balik badan */
-      60% { transform: translate(4px, -58px) rotate(25deg); opacity: 1; } /* pasang topi tidur di kepala */
-      84% { transform: translate(6px, -44px) rotate(12deg); }
-      100% { transform: translate(-8px, -6px); } /* paw istirahat tidur */
+      0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+      28% { transform: translate(-12px, -8px) scale(0.88); opacity: 0.78; }
+      60% { transform: translate(4px, -54px) rotate(22deg) scale(1); opacity: 1; }
+      82% { transform: translate(5px, -40px) rotate(10deg); }
+      100% { transform: translate(-8px, -6px) rotate(0deg); }
     }
     @keyframes sleepCapAppear {
-      0%, 28% { opacity: 0; transform: translate(14px, 34px) scale(0.45) rotate(20deg); }
-      62% { opacity: 1; transform: translate(0px, -8px) scale(1.06) rotate(-4deg); }
-      84% { opacity: 1; transform: translate(0px, 1px) scale(0.98) rotate(2deg); }
+      0%, 28% { opacity: 0; transform: translate(12px, 30px) scale(0.5) rotate(16deg); }
+      62% { opacity: 1; transform: translate(0px, -7px) scale(1.04) rotate(-3deg); }
+      84% { opacity: 1; transform: translate(0px, 1px) scale(0.99) rotate(1deg); }
       100% { opacity: 1; transform: translate(0px, 0px) scale(1) rotate(0deg); }
     }
     @keyframes sleepCapRemove {
       0% { opacity: 1; transform: translate(0, 0) scale(1); }
-      45% { opacity: 1; transform: translate(6px, -12px) scale(1.04); }
-      100% { opacity: 0; transform: translate(14px, 28px) scale(0.4); }
+      45% { opacity: 1; transform: translate(5px, -10px) scale(1.03); }
+      100% { opacity: 0; transform: translate(12px, 24px) scale(0.45); }
     }
     #stage.sleeping #pawLeft {
       transform: translate(8px, -6px);
@@ -309,20 +308,20 @@
       transform: translate(-8px, -6px);
     }
 
-    /* Animasi Paw Mengetik Catatan */
+    /* Animasi Paw Mengetik Catatan (Full-cycle halus tanpa snap) */
     #stage.typing-notes #pawLeft {
-      animation: pawTypeL 0.22s ease-in-out infinite alternate !important;
+      animation: pawTypeL calc(0.42s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     #stage.typing-notes #pawRight {
-      animation: pawTypeR 0.22s ease-in-out 0.11s infinite alternate !important;
+      animation: pawTypeR calc(0.42s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) calc(0.21s / var(--anim-speed, 1)) infinite !important;
     }
     @keyframes pawTypeL {
-      0% { transform: translate(4px, -10px); }
-      100% { transform: translate(6px, -16px); }
+      0%, 100% { transform: translate(3px, -8px) rotate(-4deg); }
+      50% { transform: translate(6px, -16px) rotate(-10deg); }
     }
     @keyframes pawTypeR {
-      0% { transform: translate(-4px, -10px); }
-      100% { transform: translate(-6px, -16px); }
+      0%, 100% { transform: translate(-3px, -8px) rotate(4deg); }
+      50% { transform: translate(-6px, -16px) rotate(10deg); }
     }
 
     /* Animasi Paw Hormat (Salute) saat Simpan Catatan */
@@ -369,10 +368,10 @@
       70% { transform: scaleY(1.03) rotate(-2deg); }
     }
     #stage.agy-typing #pawLeft {
-      animation: pawTypeL 0.22s ease-in-out infinite alternate !important;
+      animation: pawTypeL calc(0.42s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite !important;
     }
     #stage.agy-typing #pawRight {
-      animation: pawTypeR 0.22s ease-in-out 0.11s infinite alternate !important;
+      animation: pawTypeR calc(0.42s / var(--anim-speed, 1)) cubic-bezier(0.45, 0.05, 0.55, 0.95) calc(0.21s / var(--anim-speed, 1)) infinite !important;
     }
     #stage.agy-detective #eyesNormal {
       animation: agyScan 0.9s ease-in-out infinite alternate;

@@ -4,7 +4,7 @@
 [Setup]
 AppId={{8F64A12E-5C79-4E31-9B18-7A2F4D91C3E0}
 AppName=Kina
-AppVersion=1.0.5
+AppVersion=1.0.6
 AppPublisher=Player & Kina
 DefaultDirName={localappdata}\Programs\Kina
 DefaultGroupName=Kina

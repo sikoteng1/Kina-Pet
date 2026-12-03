@@ -3033,6 +3033,12 @@ function renderSettingsTab() {
     btn.classList.toggle('active', btn.getAttribute('data-scale') === curScale);
   });
 
+  const animSpd = Math.max(0.4, Math.min(1.6, Number(prefs['mascot.animSpeed']) || 0.85));
+  const spdSlider = document.getElementById('setAnimSpeedSlider');
+  const spdValEl = document.getElementById('setAnimSpeedVal');
+  if (spdSlider) spdSlider.value = String(Math.round(animSpd * 100));
+  if (spdValEl) spdValEl.textContent = animSpd.toFixed(2) + 'x';
+
   document.getElementById('setPomoFocus').value = prefs['pomo.focus'] || 25;
   document.getElementById('setPomoShort').value = prefs['pomo.short'] || 5;
   document.getElementById('setPomoLong').value = prefs['pomo.long'] || 15;
@@ -3295,6 +3301,26 @@ document.querySelectorAll('[data-scale]').forEach(btn => {
     window.kacaAPI.triggerMascotAction({ type: 'set_scale' });
   });
 });
+
+const animSpeedSliderEl = document.getElementById('setAnimSpeedSlider');
+const animSpeedValEl = document.getElementById('setAnimSpeedVal');
+if (animSpeedSliderEl) {
+  let lastSpeedPush = 0;
+  animSpeedSliderEl.addEventListener('input', (e) => {
+    const spd = Math.max(0.4, Math.min(1.6, (parseInt(e.target.value, 10) || 85) / 100));
+    if (animSpeedValEl) animSpeedValEl.textContent = spd.toFixed(2) + 'x';
+    const now = Date.now();
+    if (now - lastSpeedPush > 50) {
+      lastSpeedPush = now;
+      window.kacaAPI.setPref('mascot.animSpeed', spd).then(p => { prefs = p; });
+    }
+  });
+  animSpeedSliderEl.addEventListener('change', async (e) => {
+    const spd = Math.max(0.4, Math.min(1.6, (parseInt(e.target.value, 10) || 85) / 100));
+    if (animSpeedValEl) animSpeedValEl.textContent = spd.toFixed(2) + 'x';
+    prefs = await window.kacaAPI.setPref('mascot.animSpeed', spd);
+  });
+}
 
 ['Focus', 'Short', 'Long'].forEach(k => {
   document.getElementById('setPomo' + k).addEventListener('change', async (e) => {

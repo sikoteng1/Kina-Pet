@@ -103,6 +103,7 @@ const defaultPrefs = {
   'anim.genie': true,
   'mascot.visible': true,
   'mascot.scale': 1.0,
+  'mascot.animSpeed': 0.85,
   'mascot.mode': 'kina', // 'kina' | 'robot' | 'custom'
   'mascot.customPath': '',
   'mascot.customType': 'image',
