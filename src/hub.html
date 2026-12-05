@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; media-src 'self' data: blob: file:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>Kina Hub</title>
   <link rel="stylesheet" href="hub.css" />
 </head>
@@ -668,23 +669,6 @@
               <span id="setCityCurrent" style="font-size:11px;color:var(--sub-text);">Tekan Enter untuk menyimpan. Sekarang: Jakarta</span>
             </div>
 
-            <!-- Pembaruan (Auto-Updater STD-01) -->
-            <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div class="section-title">🔄 Pembaruan</div>
-                <span id="updVersionTag" style="font-size:11px;color:var(--sub-text);font-weight:600;">v1.0.6</span>
-              </div>
-              <div id="updStatusText" style="font-size:11.5px;color:var(--sub-text);line-height:1.35;">Cek &amp; unduh pembaruan aplikasi secara otomatis.</div>
-              <div class="upd-progress-wrap" id="updProgressWrap">
-                <div class="upd-progress-bar" id="updProgressBar"></div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="pill-btn soft" id="updCheckBtn" style="flex:1;min-width:110px;">Cek Pembaruan</button>
-                <button class="pill-btn" id="updInstallBtn" style="flex:1;min-width:120px;display:none;">Perbarui Sekarang</button>
-                <button class="pill-btn soft" id="updCancelBtn" style="display:none;color:var(--red);">Batal</button>
-              </div>
-            </div>
-
             <!-- Pintasan -->
             <div class="card-box" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
               <div class="section-title">⌨ Pintasan</div>
@@ -697,7 +681,7 @@
             <button class="pill-btn night-sky" id="sleepAppBtn" style="width:100%;padding:9px;" title="Kina memakai topi tidur & tetap di layar (Hemat Daya), klik Kina atau Ctrl+Alt+K untuk membangunkan">🌙 Tidurkan Kina (Pakai Topi Tidur &amp; Hemat Daya)</button>
             <button class="pill-btn accent-themed" id="quitAppBtn" style="width:100%;padding:9px;" title="Kina membanting granat asap kartun & menutup proses sepenuhnya">💥 Tutup Proses Kina Sepenuhnya</button>
             <button class="pill-btn danger-filled" id="uninstallAppBtn" style="width:100%;padding:9px;" title="Copot pemasangan Kina beserta seluruh foldernya dari komputer">🗑️ Uninstall Kina</button>
-            <div style="text-align:center;font-size:10.5px;color:var(--sub-text);padding-bottom:4px;">Kina · berjalan lokal di Windows kamu</div>
+            <div style="text-align:center;font-size:10.5px;color:var(--sub-text);padding-bottom:4px;">Kina v1.1.0 · berjalan lokal di Windows kamu</div>
           </div>
         </div>
 

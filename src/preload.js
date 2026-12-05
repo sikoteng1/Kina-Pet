@@ -49,13 +49,6 @@ contextBridge.exposeInMainWorld('kacaAPI', {
   setHubTab: (tab, expanded) => ipcRenderer.send('hub:set-tab', { tab, expanded }),
   setCapsuleDrag: (dragging) => ipcRenderer.send('hub:capsule-drag', Boolean(dragging)),
 
-  // Auto-Updater (STD-01)
-  getUpdaterInfo: () => ipcRenderer.invoke('updater:get-info'),
-  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
-  installUpdate: () => ipcRenderer.invoke('updater:install'),
-  cancelUpdate: () => ipcRenderer.invoke('updater:cancel'),
-  onUpdaterStatus: (cb) => ipcRenderer.on('updater:status', (_e, st) => cb(st)),
-
   // Hub Listeners
   onHubPrepareOpen: (cb) => ipcRenderer.on('hub:prepare-open', (_e, d) => cb(d)),
   hubPrepared: (reqId) => ipcRenderer.send('hub:prepared', reqId),

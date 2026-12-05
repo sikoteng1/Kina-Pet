@@ -115,6 +115,11 @@ function applyThemeFromPrefs() {
 // ------------------------------------------------------------
 //  Navigasi Halaman Smooth ala macOS (2-Frame Slide-In + Spring Height)
 // ------------------------------------------------------------
+// Semua data dari user/file/jaringan wajib lewat esc() sebelum masuk innerHTML
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function renderPagerDots() {
   const wrap = document.getElementById('pagerDots');
   if (wrap.children.length !== TABS.length) {
@@ -771,7 +776,7 @@ function renderMusicUI() {
 
   cArt.classList.toggle('skipping', skipActive);
   cArt.innerHTML = mediaState.thumbnail
-    ? `<img src="${mediaState.thumbnail}" alt="" />`
+    ? `<img src="${esc(mediaState.thumbnail)}" alt="" />`
     : '🎵';
 
   updateScrubBarDOM();
@@ -1295,7 +1300,7 @@ function renderQuickPicker() {
   } else if (openQuickPicker === 'project') {
     box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">` +
       `<button class="pill-btn soft" data-qproj="">📥 Inbox</button>` +
-      todoProjects.map(p => `<button class="pill-btn soft" data-qproj="${p.id}">${p.icon || '📁'} ${p.name}</button>`).join('') +
+      todoProjects.map(p => `<button class="pill-btn soft" data-qproj="${esc(p.id)}">${esc(p.icon || '📁')} ${esc(p.name)}</button>`).join('') +
       `</div>`;
     box.querySelectorAll('[data-qproj]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1399,7 +1404,7 @@ function createTaskRowEl(item) {
     metaParts.push(`<span style="color:${prioColors[item.priority]};">⚑ ${prioLabels[item.priority]}</span>`);
   }
   if (proj && !taskScope.startsWith('proj:')) {
-    metaParts.push(`<span><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${PROJECT_COLORS[proj.colorIndex % PROJECT_COLORS.length]};margin-right:3px;"></span>${proj.name}</span>`);
+    metaParts.push(`<span><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${PROJECT_COLORS[proj.colorIndex % PROJECT_COLORS.length]};margin-right:3px;"></span>${esc(proj.name)}</span>`);
   }
   if (item.notes && item.notes.trim()) {
     metaParts.push(`<span>☰</span>`);
@@ -1407,7 +1412,7 @@ function createTaskRowEl(item) {
   if (metaParts.length) {
     metaHtml = `<div style="display:flex;gap:8px;font-size:10.5px;color:var(--sub-text);margin-top:2px;">${metaParts.join('')}</div>`;
   }
-  mid.innerHTML = `<div style="font-size:13.5px;font-weight:500;color:${item.done ? 'rgba(255,255,255,0.85)' : '#fff'};">${item.title}</div>${metaHtml}`;
+  mid.innerHTML = `<div style="font-size:13.5px;font-weight:500;color:${item.done ? 'rgba(255,255,255,0.85)' : '#fff'};">${esc(item.title)}</div>${metaHtml}`;
 
   row.appendChild(check);
   row.appendChild(mid);
@@ -1450,7 +1455,7 @@ function renderTasksTab() {
     const cnt = countScope(pid);
     const btn = document.createElement('button');
     btn.className = 'scope-chip' + (taskScope === pid ? ' active' : '');
-    btn.innerHTML = `<span>${p.icon || '📁'}</span><span>${p.name}</span>${cnt > 0 ? `<span class="scope-count">${cnt}</span>` : ''}`;
+    btn.innerHTML = `<span>${esc(p.icon || '📁')}</span><span>${esc(p.name)}</span>${cnt > 0 ? `<span class="scope-count">${cnt}</span>` : ''}`;
     btn.addEventListener('click', () => { taskScope = pid; renderTasksTab(); });
     btn.addEventListener('contextmenu', (e) => { e.preventDefault(); openProjectEditor(p); });
     bar.appendChild(btn);
@@ -1471,8 +1476,8 @@ function renderTasksTab() {
     const p = getProject(taskScope.slice(5));
     if (p) {
       hdr.innerHTML = `
-        <span style="font-size:16px;">${p.icon || '📁'}</span>
-        <span style="font-size:18px;font-weight:700;">${p.name}</span>
+        <span style="font-size:16px;">${esc(p.icon || '📁')}</span>
+        <span style="font-size:18px;font-weight:700;">${esc(p.name)}</span>
         <button id="editCurProjBtn" style="background:transparent;border:none;color:var(--sub-text);cursor:pointer;">⚙</button>
         <div class="spacer"></div>
         <span style="font-size:11.5px;color:var(--sub-text);">${doneInScope} dari ${allInScope.length} tugas</span>
@@ -1632,10 +1637,10 @@ function openTaskDetail(taskId) {
       <button class="pill-btn" id="tdToggleDoneBtn" style="background:var(--mint);color:#111113;">${item.done ? '↶ Buka lagi' : '✓ Selesai'}</button>
     </div>
     <div class="scroll-area" style="gap:12px;padding-top:4px;">
-      <input type="text" id="tdTitle" value="${item.title.replace(/"/g, '&quot;')}"
+      <input type="text" id="tdTitle" value="${esc(item.title)}"
              style="background:var(--row-bg);border:none;border-radius:10px;padding:9px 11px;color:#fff;font-size:16px;font-weight:600;" />
       <textarea id="tdNotes" rows="3" placeholder="Tambah catatan, link, atau detail…"
-                style="background:var(--row-bg);border:none;border-radius:10px;padding:9px 11px;color:#fff;font-size:12.5px;resize:none;">${item.notes || ''}</textarea>
+                style="background:var(--row-bg);border:none;border-radius:10px;padding:9px 11px;color:#fff;font-size:12.5px;resize:none;">${esc(item.notes)}</textarea>
       <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
         <span style="font-size:10.5px;font-weight:700;color:var(--sub-text);">📅 TANGGAL & JAM</span>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -1656,7 +1661,7 @@ function openTaskDetail(taskId) {
         <span style="font-size:10.5px;font-weight:700;color:var(--sub-text);">📁 PROYEK</span>
         <select id="tdProj" style="background:var(--row-hover);color:#fff;border:none;border-radius:8px;padding:7px;">
           <option value="">📥 Inbox</option>
-          ${todoProjects.map(p => `<option value="${p.id}" ${item.projectID === p.id ? 'selected' : ''}>${p.icon || '📁'} ${p.name}</option>`).join('')}
+          ${todoProjects.map(p => `<option value="${esc(p.id)}" ${item.projectID === p.id ? 'selected' : ''}>${esc(p.icon || '📁')} ${esc(p.name)}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -1722,8 +1727,8 @@ function openProjectEditor(proj) {
         <button class="pill-btn" id="peSaveBtn">Simpan</button>
       </div>
       <div class="card-box" style="display:flex;align-items:center;gap:10px;">
-        <span style="width:40px;height:40px;border-radius:11px;background:${PROJECT_COLORS[colorIndex]};display:flex;align-items:center;justify-content:center;font-size:20px;">${icon}</span>
-        <input type="text" id="peName" value="${curName.replace(/"/g, '&quot;')}" placeholder="Nama proyek, mis. Vanlab"
+        <span style="width:40px;height:40px;border-radius:11px;background:${PROJECT_COLORS[colorIndex]};display:flex;align-items:center;justify-content:center;font-size:20px;">${esc(icon)}</span>
+        <input type="text" id="peName" value="${esc(curName)}" placeholder="Nama proyek, mis. Vanlab"
                style="flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:17px;font-weight:700;" />
       </div>
       <div class="card-box">
@@ -1829,7 +1834,7 @@ function renderNotesTab() {
 
   const sel = document.getElementById('noteSelector');
   sel.innerHTML = notesList.map(n =>
-    `<option value="${n.id}" ${n.id === cur.id ? 'selected' : ''}>${(n.name || 'Tanpa judul').slice(0, 26)}</option>`
+    `<option value="${esc(n.id)}" ${n.id === cur.id ? 'selected' : ''}>${esc((n.name || 'Tanpa judul').slice(0, 26))}</option>`
   ).join('');
 }
 
@@ -2153,8 +2158,8 @@ function renderCalcTab() {
 
   if (calcState.mode === 'plain') {
     disp.innerHTML = `
-      <div style="text-align:right;font-size:13.5px;color:var(--sub-text);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${subTxt}</div>
-      <div id="calcCopyMain" title="Klik untuk menyalin hasil" style="text-align:right;font-size:${mainTxt.length > 12 ? 28 : 38}px;font-weight:600;color:${calcState.errorText ? 'var(--red)' : '#fff'};cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mainTxt}</div>
+      <div style="text-align:right;font-size:13.5px;color:var(--sub-text);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(subTxt)}</div>
+      <div id="calcCopyMain" title="Klik untuk menyalin hasil" style="text-align:right;font-size:${mainTxt.length > 12 ? 28 : 38}px;font-weight:600;color:${calcState.errorText ? 'var(--red)' : '#fff'};cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(mainTxt)}</div>
     `;
   } else {
     const isIdrToUsd = calcState.mode === 'idrToUsd';
@@ -2164,8 +2169,8 @@ function renderCalcTab() {
       <div style="display:flex;align-items:center;justify-content:space-between;height:46px;">
         <span style="background:rgba(255,255,255,0.08);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;">${isIdrToUsd ? '🇮🇩 IDR' : '🇺🇸 USD'}</span>
         <div id="calcCopyMain" style="text-align:right;cursor:pointer;min-width:0;flex:1;margin-left:8px;">
-          <div style="font-size:11.5px;color:var(--sub-text);min-height:14px;">${subTxt}</div>
-          <div style="font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${mainTxt}</div>
+          <div style="font-size:11.5px;color:var(--sub-text);min-height:14px;">${esc(subTxt)}</div>
+          <div style="font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(mainTxt)}</div>
         </div>
       </div>
       <div style="position:relative;height:14px;display:flex;align-items:center;">
@@ -2228,9 +2233,9 @@ function renderCalcTab() {
         ${calcState.history.length === 0 ? `<div style="text-align:center;color:var(--sub-text);margin-top:45px;">Belum ada hitungan</div>` :
           calcState.history.map((e, i) => `
             <div class="task-row" data-histidx="${i}" style="flex-direction:column;align-items:flex-end;gap:2px;padding:7px 10px;">
-              <div style="font-size:11.5px;color:var(--sub-text);">${e.expr}</div>
+              <div style="font-size:11.5px;color:var(--sub-text);">${esc(e.expr)}</div>
               <div style="display:flex;width:100%;justify-content:space-between;align-items:center;">
-                <span style="font-size:11.5px;color:var(--accent-soft);">${e.note || ''}</span>
+                <span style="font-size:11.5px;color:var(--accent-soft);">${esc(e.note)}</span>
                 <span style="font-size:16px;font-weight:600;">${IDFormat.string(e.result)}</span>
               </div>
             </div>
@@ -2434,12 +2439,12 @@ function renderCalendarTab() {
         : `${AppCal.timeColon(new Date(ev.start))} – ${AppCal.timeColon(new Date(ev.end))}`;
       return `
         <div style="display:flex;align-items:center;gap:10px;min-height:32px;">
-          <span style="width:4px;height:28px;border-radius:2px;background:${ev.color || '#BF5AF2'};"></span>
+          <span style="width:4px;height:28px;border-radius:2px;background:${esc(ev.color || '#BF5AF2')};"></span>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:12.5px;font-weight:600;">${ev.title}</div>
-            <div style="font-size:11px;color:var(--sub-text);">${sub}${ev.location ? ' · ' + ev.location : ''}${ev.source ? ' · ' + ev.source : ''}</div>
+            <div style="font-size:12.5px;font-weight:600;">${esc(ev.title)}</div>
+            <div style="font-size:11px;color:var(--sub-text);">${sub}${ev.location ? ' · ' + esc(ev.location) : ''}${ev.source ? ' · ' + esc(ev.source) : ''}</div>
           </div>
-          ${ev.isLocal ? `<button data-delev="${ev.id}" style="background:transparent;border:none;color:var(--sub-text);cursor:pointer;">✕</button>` : ''}
+          ${ev.isLocal ? `<button data-delev="${esc(ev.id)}" style="background:transparent;border:none;color:var(--sub-text);cursor:pointer;">✕</button>` : ''}
         </div>
       `;
     }).join('');
@@ -2463,7 +2468,7 @@ function renderCalendarTab() {
     r.style.gap = '8px';
     r.innerHTML = `
       <button class="prio-check ${t.done ? 'done' : ''}" style="width:18px;height:18px;">✓</button>
-      <span style="flex:1;font-size:12.5px;${t.done ? 'text-decoration:line-through;color:var(--sub-text);' : ''}">${t.title}</span>
+      <span style="flex:1;font-size:12.5px;${t.done ? 'text-decoration:line-through;color:var(--sub-text);' : ''}">${esc(t.title)}</span>
       ${t.hasTime ? `<span style="font-size:11px;color:var(--sub-text);">${AppCal.timeColon(new Date(t.due))}</span>` : ''}
     `;
     r.querySelector('button').addEventListener('click', () => {
@@ -2480,8 +2485,8 @@ function renderCalendarTab() {
   const feedsEl = document.getElementById('calFeedsList');
   feedsEl.innerHTML = icalFeeds.map(f => `
     <div style="display:flex;align-items:center;justify-content:space-between;">
-      <span>📅 ${f.name} (${(f.events || []).length} acara)</span>
-      <button data-delfeed="${f.id}" style="background:transparent;border:none;color:var(--red);cursor:pointer;">Hapus</button>
+      <span>📅 ${esc(f.name)} (${(f.events || []).length} acara)</span>
+      <button data-delfeed="${esc(f.id)}" style="background:transparent;border:none;color:var(--red);cursor:pointer;">Hapus</button>
     </div>
   `).join('');
   feedsEl.querySelectorAll('[data-delfeed]').forEach(b => {
@@ -2638,10 +2643,10 @@ async function refreshShelf() {
     thumb.draggable = true;
     const imgUrl = 'file:///' + item.filePath.replace(/\\/g, '/');
     thumb.innerHTML = `
-      <img src="${imgUrl}" alt="" />
+      <img src="${esc(imgUrl)}" alt="" />
       <div class="shelf-actions">
-        <button class="mini-round-btn" data-copy="${item.fileName}" title="Salin">📋</button>
-        <button class="mini-round-btn" data-del="${item.fileName}" title="Hapus">✕</button>
+        <button class="mini-round-btn" data-copy="${esc(item.fileName)}" title="Salin">📋</button>
+        <button class="mini-round-btn" data-del="${esc(item.fileName)}" title="Hapus">✕</button>
       </div>
     `;
     thumb.addEventListener('click', async () => {
@@ -3213,85 +3218,6 @@ if (qsToggleEl) {
   });
 }
 
-// Auto-Updater UI (STD-01)
-const updVersionTag = document.getElementById('updVersionTag');
-const updStatusText = document.getElementById('updStatusText');
-const updProgressWrap = document.getElementById('updProgressWrap');
-const updProgressBar = document.getElementById('updProgressBar');
-const updCheckBtn = document.getElementById('updCheckBtn');
-const updInstallBtn = document.getElementById('updInstallBtn');
-const updCancelBtn = document.getElementById('updCancelBtn');
-
-let updCheckingTimer = null;
-let updCheckingStep = 1;
-
-function stopUpdCheckingDots() {
-  if (updCheckingTimer) {
-    clearInterval(updCheckingTimer);
-    updCheckingTimer = null;
-  }
-}
-
-function renderUpdaterStatus(st) {
-  if (!st || !updStatusText) return;
-  if (updVersionTag && st.currentVersion) {
-    updVersionTag.textContent = `v${st.currentVersion}`;
-  }
-  const checking = st.stage === 'checking';
-  if (checking) {
-    if (!updCheckingTimer) {
-      updCheckingStep = 1;
-      updStatusText.textContent = 'Checking.';
-      updCheckingTimer = setInterval(() => {
-        updCheckingStep = (updCheckingStep % 3) + 1;
-        if (updStatusText) {
-          updStatusText.textContent = 'Checking' + '.'.repeat(updCheckingStep);
-        }
-      }, 1000);
-    }
-  } else {
-    stopUpdCheckingDots();
-    if (st.message) {
-      updStatusText.textContent = st.message;
-    }
-  }
-  const busy = st.stage === 'downloading' || st.stage === 'validating' || st.stage === 'installing';
-  if (updProgressWrap && updProgressBar) {
-    updProgressWrap.classList.toggle('active', busy);
-    updProgressBar.style.width = `${Math.max(0, Math.min(100, Number(st.percent) || 0))}%`;
-  }
-  if (updCheckBtn) {
-    updCheckBtn.disabled = busy || checking;
-    updCheckBtn.style.display = busy ? 'none' : '';
-  }
-  if (updInstallBtn) {
-    updInstallBtn.style.display = st.stage === 'available' ? '' : 'none';
-    updInstallBtn.textContent = st.latestVersion ? `Perbarui ke v${st.latestVersion}` : 'Perbarui Sekarang';
-  }
-  if (updCancelBtn) {
-    updCancelBtn.style.display = st.stage === 'downloading' ? '' : 'none';
-  }
-}
-
-window.kacaAPI.onUpdaterStatus((st) => renderUpdaterStatus(st));
-if (updCheckBtn) {
-  updCheckBtn.addEventListener('click', async () => {
-    const st = await window.kacaAPI.checkForUpdates();
-    renderUpdaterStatus(st);
-  });
-}
-if (updInstallBtn) {
-  updInstallBtn.addEventListener('click', async () => {
-    const st = await window.kacaAPI.installUpdate();
-    renderUpdaterStatus(st);
-  });
-}
-if (updCancelBtn) {
-  updCancelBtn.addEventListener('click', async () => {
-    const st = await window.kacaAPI.cancelUpdate();
-    renderUpdaterStatus(st);
-  });
-}
 document.querySelectorAll('[data-scale]').forEach(btn => {
   btn.addEventListener('click', async () => {
     const s = parseFloat(btn.getAttribute('data-scale'));
@@ -3654,7 +3580,6 @@ async function bootstrap() {
   refreshShelf();
   renderSettingsTab();
   updatePagerLayout();
-  window.kacaAPI.getUpdaterInfo().then(st => renderUpdaterStatus(st)).catch(() => {});
 }
 
 window.kacaAPI.onPrefsUpdated((newPrefs) => {

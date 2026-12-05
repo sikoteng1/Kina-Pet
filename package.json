@@ -1,7 +1,7 @@
 {
   "name": "kina-pet",
   "productName": "Kina",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "description": "Kina — Desktop Pet & Widget Produktivitas untuk Windows",
   "main": "src/main.js",
   "scripts": {

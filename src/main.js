@@ -19,7 +19,13 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const { spawn, execFileSync } = require('child_process');
-const { createUpdater } = require('./updater');
+const { isStorageFile, isShelfFile, fetchUrlText } = require('./guards');
+
+// Halaman lokal tidak boleh berpindah alamat atau membuka window baru
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
 
 // ------------------------------------------------------------
 //  Optimasi RAM & Performa Chromium
@@ -181,7 +187,6 @@ let mascotMouseActive = false;
 let hubMouseActive = false;
 let hubHitPrev = null;
 let isDraggingCapsule = false;
-let updater = null;
 
 const CAPSULE_WIDTH = 96;
 const CAPSULE_HEIGHT = 160;
@@ -2497,53 +2502,11 @@ lastCpuTicks = sampleCpuTicks();
 // ------------------------------------------------------------
 //  Helper HTTP/HTTPS Fetch
 // ------------------------------------------------------------
-function fetchUrlText(urlStr, timeoutMs = 8000) {
-  return new Promise((resolve) => {
-    try {
-      const u = new URL(urlStr);
-      const lib = u.protocol === 'http:' ? http : https;
-      const req = lib.get(
-        urlStr,
-        {
-          timeout: timeoutMs,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-            'Accept': 'application/json, text/calendar, text/plain, */*'
-          }
-        },
-        (res) => {
-          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            const redirectUrl = new URL(res.headers.location, urlStr).toString();
-            res.resume();
-            fetchUrlText(redirectUrl, timeoutMs).then(resolve);
-            return;
-          }
-          if (res.statusCode < 200 || res.statusCode >= 300) {
-            res.resume();
-            resolve(null);
-            return;
-          }
-          const chunks = [];
-          res.on('data', (c) => chunks.push(c));
-          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-        }
-      );
-      req.on('error', () => resolve(null));
-      req.on('timeout', () => {
-        req.destroy();
-        resolve(null);
-      });
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
 // ------------------------------------------------------------
 //  IPC Handlers
 // ------------------------------------------------------------
-ipcMain.handle('storage:load', (_e, fileName, fallback) => loadJSON(fileName, fallback));
-ipcMain.handle('storage:save', (_e, fileName, data) => saveJSON(fileName, data));
+ipcMain.handle('storage:load', (_e, fileName, fallback) => (isStorageFile(fileName) ? loadJSON(fileName, fallback) : fallback));
+ipcMain.handle('storage:save', (_e, fileName, data) => (isStorageFile(fileName) ? saveJSON(fileName, data) : false));
 ipcMain.handle('prefs:get-all', () => prefs);
 ipcMain.handle('prefs:set', (_e, key, value) => {
   setPref(key, value);
@@ -2638,11 +2601,7 @@ ipcMain.on('hub:capsule-drag', (_e, dragging) => {
   updateMouseThrough();
 });
 
-// Auto-Updater (STD-01)
-ipcMain.handle('updater:get-info', () => (updater ? updater.getInfo() : { stage: 'idle', currentVersion: '1.0.2' }));
-ipcMain.handle('updater:check', () => (updater ? updater.checkForUpdates() : { stage: 'error', message: 'Updater belum siap.' }));
-ipcMain.handle('updater:install', () => (updater ? updater.installUpdate() : { stage: 'error', message: 'Updater belum siap.' }));
-ipcMain.handle('updater:cancel', () => (updater ? updater.cancelUpdate() : { stage: 'idle' }));
+
 
 // Settings actions
 ipcMain.handle('settings:set-mascot-visible', (_e, v) => {
@@ -2758,6 +2717,7 @@ ipcMain.handle('shelf:paste-clipboard', () => {
   }
 });
 ipcMain.handle('shelf:copy-item', (_e, fileName) => {
+  if (!isShelfFile(fileName)) return false;
   try {
     const p = path.join(SHELF_DIR, fileName);
     if (!fs.existsSync(p)) return false;
@@ -2770,6 +2730,7 @@ ipcMain.handle('shelf:copy-item', (_e, fileName) => {
   }
 });
 ipcMain.handle('shelf:remove-item', (_e, fileName) => {
+  if (!isShelfFile(fileName)) return false;
   try {
     const p = path.join(SHELF_DIR, fileName);
     if (fs.existsSync(p)) fs.unlinkSync(p);
@@ -2790,6 +2751,7 @@ ipcMain.handle('shelf:clear', () => {
   return true;
 });
 ipcMain.on('shelf:drag-start', (event, fileName) => {
+  if (!isShelfFile(fileName)) return;
   const p = path.join(SHELF_DIR, fileName);
   if (!fs.existsSync(p)) return;
   const icon = nativeImage.createFromPath(p).resize({ width: 64 });
@@ -2848,38 +2810,6 @@ if (!gotLock) {
     setupTray();
     startSmtcBridge();
     startAgyServer();
-
-    updater = createUpdater({
-      app,
-      APP_ROOT,
-      INSTALL_ROOT,
-      sendStatus: (st) => sendToHub('updater:status', st),
-      releaseBeforeExit: () => {
-        isQuitting = true;
-        clearAgyTimers();
-        stopSmtcBridge();
-        if (agyServer) {
-          try { agyServer.close(); } catch {}
-          agyServer = null;
-        }
-        try { app.releaseSingleInstanceLock(); } catch {}
-      }
-    });
-
-    setTimeout(() => {
-      if (!isQuitting && updater) {
-        updater.checkForUpdates().then((st) => {
-          if (st && st.stage === 'available' && Notification.isSupported()) {
-            try {
-              new Notification({
-                title: `Pembaruan Kina v${st.latestVersion} Tersedia`,
-                body: 'Buka tab Pengaturan → Pembaruan untuk update otomatis.'
-              }).show();
-            } catch {}
-          }
-        }).catch(() => {});
-      }
-    }, 12000);
 
     topmostTimer = setInterval(() => {
       if (!isDraggingMascot) {
