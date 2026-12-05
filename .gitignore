@@ -4,3 +4,5 @@ out/
 *.exe
 *.log
 .DS_Store
+KinaData/
+*.local.bat

@@ -1686,6 +1686,10 @@ function openTaskDetail(taskId) {
     renderCalendarTab();
   };
 
+  // Simpan langsung saat diedit, tidak menunggu tombol kembali
+  ov.oninput = saveDetail;
+  ov.onchange = saveDetail;
+
   ov.querySelector('#tdBackBtn').addEventListener('click', () => {
     saveDetail();
     ov.classList.remove('open');
@@ -1799,10 +1803,17 @@ function getSelectedNote() {
 
 function scheduleNotesSave() {
   if (noteSaveTimer) clearTimeout(noteSaveTimer);
-  noteSaveTimer = setTimeout(() => {
-    window.kacaAPI.saveStorage('notes.json', notesList);
-  }, 600);
+  noteSaveTimer = setTimeout(flushNotesSave, 300);
 }
+
+function flushNotesSave() {
+  if (!noteSaveTimer) return;
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = null;
+  window.kacaAPI.saveStorage('notes.json', notesList);
+}
+window.addEventListener('blur', flushNotesSave);
+window.addEventListener('pagehide', flushNotesSave);
 
 function countWords(str) {
   const t = (str || '').trim();
@@ -3457,6 +3468,7 @@ window.kacaAPI.onHubOpen(({ tab, expanded }) => {
 });
 
 window.kacaAPI.onHubClose((d) => {
+  flushNotesSave();
   if (d && d.useGenie) {
     hubCard.style.opacity = '0';
   }

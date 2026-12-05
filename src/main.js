@@ -19,6 +19,7 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const { spawn, execFileSync } = require('child_process');
+const { createStorage } = require('./storage');
 const { isStorageFile, isShelfFile, fetchUrlText } = require('./guards');
 
 // Halaman lokal tidak boleh berpindah alamat atau membuka window baru
@@ -67,37 +68,27 @@ function findInstallRoot() {
 }
 
 const INSTALL_ROOT = findInstallRoot();
-const DATA_DIR = path.join(INSTALL_ROOT, 'KinaData');
+// Data user ada di %APPDATA%\KinaData agar tidak ikut terhapus saat uninstall
+const DATA_DIR = process.env.KINA_DATA || path.join(app.getPath('appData'), 'KinaData');
+const LEGACY_DATA_DIR = path.join(INSTALL_ROOT, 'KinaData');
 const SHELF_DIR = path.join(DATA_DIR, 'Shelf');
 const MASCOT_DIR = path.join(DATA_DIR, 'CustomMascot');
 
-for (const d of [DATA_DIR, SHELF_DIR, MASCOT_DIR]) {
+const { loadJSON, saveJSON, migrateFrom, log } = createStorage(DATA_DIR);
+const migrated = migrateFrom(LEGACY_DATA_DIR);
+for (const d of [SHELF_DIR, MASCOT_DIR]) {
   try {
     fs.mkdirSync(d, { recursive: true });
-  } catch {}
-}
-
-function loadJSON(fileName, fallback) {
-  try {
-    const p = path.join(DATA_DIR, fileName);
-    if (!fs.existsSync(p)) return fallback;
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
-  } catch {
-    return fallback;
+  } catch (err) {
+    log(`Gagal membuat folder ${d}: ${err.message}`);
   }
 }
 
-function saveJSON(fileName, data) {
-  try {
-    const p = path.join(DATA_DIR, fileName);
-    const tmp = p + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmp, p);
-    return true;
-  } catch {
-    return false;
-  }
-}
+process.on('uncaughtExceptionMonitor', (err) => log(`Crash: ${err.stack || err}`));
+process.on('unhandledRejection', (err) => log(`Promise gagal: ${(err && err.stack) || err}`));
+app.on('render-process-gone', (_e, contents, details) => {
+  log(`Renderer mati: ${details.reason} (${contents.getURL()})`);
+});
 
 // ------------------------------------------------------------
 //  Preferences & State Utama (Tab pertama = 'control', karakter = 'kina')
@@ -137,6 +128,10 @@ const defaultPrefs = {
 };
 
 let prefs = Object.assign({}, defaultPrefs, loadJSON('prefs.json', {}));
+if (migrated && String(prefs['mascot.customPath']).startsWith(LEGACY_DATA_DIR)) {
+  prefs['mascot.customPath'] = DATA_DIR + prefs['mascot.customPath'].slice(LEGACY_DATA_DIR.length);
+  saveJSON('prefs.json', prefs);
+}
 function setPref(key, value) {
   prefs[key] = value;
   saveJSON('prefs.json', prefs);
@@ -180,7 +175,6 @@ let isDeepSleeping = false;
 let isEnteringSleep = false;
 let topmostTimer = null;
 let mousePollTimer = null;
-let sleepTrimTimer = null;
 let mascotScaleSettleTimer = null;
 let closeTimeout = null;
 let mascotMouseActive = false;
@@ -707,20 +701,12 @@ function enterDeepSleepMode() {
 
     trimElectronWorkingSets();
     setTimeout(() => { if (isDeepSleeping) trimElectronWorkingSets(); }, 2200);
-    if (sleepTrimTimer) clearInterval(sleepTrimTimer);
-    sleepTrimTimer = setInterval(() => {
-      if (isDeepSleeping) trimElectronWorkingSets();
-    }, 60000);
   }, 1450);
 }
 
 function wakeFromDeepSleepAndOpenHub(targetTab) {
   if (isEnteringSleep) return;
   isDeepSleeping = false;
-  if (sleepTrimTimer) {
-    clearInterval(sleepTrimTimer);
-    sleepTrimTimer = null;
-  }
   if (targetTab) {
     hubState.tab = targetTab;
     setPref('hub.page', targetTab);
@@ -1801,6 +1787,7 @@ function sendStatusIfIdle(force = false) {
   smtcProc.stdin.write(cmd + '\n');
 }
 
+let smtcRestarts = 0;
 function startSmtcBridge() {
   if (smtcProc) return;
   statusInFlight = false;
@@ -1863,16 +1850,31 @@ function startSmtcBridge() {
       }
     });
 
-    smtcProc.on('exit', () => {
-      smtcProc = null;
-      statusInFlight = false;
-    });
+    const proc = smtcProc;
+    const startedAt = Date.now();
+    const onBridgeDown = (reason) => {
+      if (smtcProc !== proc) return; // dihentikan dengan sengaja
+      stopSmtcBridge();
+      if (Date.now() - startedAt > 60000) smtcRestarts = 0;
+      log(`Bridge PowerShell berhenti: ${reason}`);
+      if (isQuitting || isDeepSleeping || smtcRestarts >= 5) return;
+      smtcRestarts++;
+      setTimeout(() => { if (!isQuitting && !isDeepSleeping) startSmtcBridge(); }, 2000 * smtcRestarts);
+    };
+    proc.on('error', (err) => onBridgeDown(err.message));
+    proc.on('exit', (code) => onBridgeDown(`kode ${code}`));
+    proc.stdin.on('error', (err) => log(`Bridge stdin: ${err.message}`));
 
     if (smtcPollTimer) clearInterval(smtcPollTimer);
+    let tick = 0;
     smtcPollTimer = setInterval(() => {
+      // Saat panel tertutup dan tidak ada musik, cukup cek tiap 4,5 detik
+      if (!hubState.isOpen && !smtcState.playing && ++tick % 3 !== 0) return;
       sendStatusIfIdle();
     }, 1500);
-  } catch {}
+  } catch (err) {
+    log(`Bridge gagal dibuka: ${err.message}`);
+  }
 }
 
 function stopSmtcBridge() {
@@ -2055,6 +2057,7 @@ function triggerUninstallKina() {
           detached: true,
           stdio: 'ignore'
         });
+        child.on('error', (err) => log(`Uninstall gagal: ${err.message}`));
         child.unref();
         setTimeout(() => {
           isQuitting = true;
@@ -2645,7 +2648,8 @@ ipcMain.handle('settings:pick-custom-mascot', async () => {
 ipcMain.handle('notes:export-txt', (_e, { title, text, dayKey }) => {
   try {
     const safeTitle = (title || 'Catatan').replace(/[/:\\?%*|"<>\r\n]/g, '-').trim() || 'Catatan';
-    const filePath = path.join(DATA_DIR, `${safeTitle} ${dayKey}.txt`);
+    const safeDay = String(dayKey || '').replace(/[^0-9-]/g, '').slice(0, 10);
+    const filePath = path.join(DATA_DIR, `${safeTitle.slice(0, 80)} ${safeDay}.txt`);
     fs.writeFileSync(filePath, `${title}\n\n${text}`, 'utf8');
     return filePath;
   } catch {
@@ -2799,7 +2803,8 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    if (!prefs['login.autoRegistered']) {
+    // Hanya versi terpasang yang mendaftar startup; npm start tidak menyentuh Registry
+    if (!prefs['login.autoRegistered'] && fs.existsSync(path.join(INSTALL_ROOT, 'Kina.exe'))) {
       configureAutoStart(true);
       setPref('login.autoRegistered', true);
     }
@@ -2817,7 +2822,13 @@ if (!gotLock) {
       }
     }, 2500);
 
-    mousePollTimer = setInterval(updateMouseThrough, 40);
+    // 40 ms hanya saat panel terbuka atau drag; selain itu 80 ms
+    const pollMouse = () => {
+      updateMouseThrough();
+      const busy = hubState.isOpen || isDraggingMascot || isDraggingCapsule;
+      mousePollTimer = setTimeout(pollMouse, busy ? 40 : 80);
+    };
+    pollMouse();
 
     globalShortcut.register('CommandOrControl+Alt+K', () => {
       toggleHub();
@@ -2827,8 +2838,7 @@ if (!gotLock) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     if (topmostTimer) clearInterval(topmostTimer);
-    if (mousePollTimer) clearInterval(mousePollTimer);
-    if (sleepTrimTimer) clearInterval(sleepTrimTimer);
+    if (mousePollTimer) clearTimeout(mousePollTimer);
     if (mascotScaleSettleTimer) clearTimeout(mascotScaleSettleTimer);
     clearAgyTimers();
     if (agyServer) {
