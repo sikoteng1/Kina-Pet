@@ -24,8 +24,12 @@ Name: "default"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "startup"; Description: "Jalankan Kina saat Windows menyala"; GroupDescription: "Opsi lain:"
 
 [InstallDelete]
+; Buang kode lama (mis. updater.js); data user tidak ada di sini
+Type: filesandordirs; Name: "{app}\resources\app\src"
+Type: filesandordirs; Name: "{app}\resources\runtime\resources\app\src"
 Type: files; Name: "{autodesktop}\Kina.lnk"
 Type: files; Name: "{app}\Kina.exe"
 Type: files; Name: "{app}\Uninstall.exe"
@@ -36,10 +40,10 @@ Name: "{app}\resources"; Attribs: hidden
 [Files]
 Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\Kina.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\Uninstall.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "D:\---Antigravity_Project---\Kina-Pet\src\kina_neko.ico"; DestDir: "{app}\resources"; Attribs: hidden; Flags: ignoreversion
-Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\runtime\*"; DestDir: "{app}\resources\runtime"; Attribs: hidden; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\app\package.json"; DestDir: "{app}\resources\app"; Attribs: hidden; Flags: ignoreversion
-Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\app\src\*"; DestDir: "{app}\resources\app\src"; Attribs: hidden; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "D:\---Antigravity_Project---\Kina-Pet\src\kina_neko.ico"; DestDir: "{app}\resources"; Flags: ignoreversion
+Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\runtime\*"; DestDir: "{app}\resources\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\app\package.json"; DestDir: "{app}\resources\app"; Flags: ignoreversion
+Source: "D:\---Antigravity_Project---\Kina-Pet\dist\Kina\resources\app\src\*"; DestDir: "{app}\resources\app\src"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Kina"; Filename: "{app}\Kina.exe"; IconFilename: "{app}\resources\kina_neko.ico"
@@ -47,8 +51,8 @@ Name: "{group}\Uninstall Kina"; Filename: "{app}\Uninstall.exe"; IconFilename: "
 Name: "{autodesktop}\Kina"; Filename: "{app}\Kina.exe"; IconFilename: "{app}\resources\kina_neko.ico"; Tasks: desktopicon
 
 [Registry]
-; Truly Auto-Run saat Windows menyala
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Kina"; ValueData: """{app}\Kina.exe"""; Flags: uninsdeletevalue
+; Startup hanya bila dipilih di installer; bisa diubah lagi di Pengaturan Kina
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Kina"; ValueData: """{app}\Kina.exe"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "cmd.exe"; Parameters: "/c attrib +h ""{app}\unins000.exe"" & attrib +h ""{app}\unins000.dat"""; Flags: runhidden

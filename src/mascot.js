@@ -898,3 +898,27 @@ window.kacaAPI.onMascotSleepStart(() => playSleepStartAnimation());
 window.kacaAPI.onMascotSleepWake(() => playSleepWakeAnimation());
 window.kacaAPI.onMascotAgyState((payload) => applyAgyState(payload));
 window.kacaAPI.onMascotGrenadeExit(() => playGrenadeExitAnimation());
+
+// Mode pelangi di maskot; berhenti saat Kina tidur
+(() => {
+  let current = null;
+  let timer = null;
+  let asleep = false;
+
+  function paint() {
+    const c = KinaRGB.settings(current);
+    const robot = c.targets.includes('robot') ? KinaRGB.color(c.period, 55) : (current['theme.robot'] || 0x22D3EE);
+    const body = c.targets.includes('body') ? KinaRGB.color(c.period, 28) : (current['theme.body'] ?? 0x2B3548);
+    setRobotAndBodyColors(robot, body);
+  }
+  function sync() {
+    clearInterval(timer);
+    if (!current) return;
+    if (!asleep && KinaRGB.settings(current).on) timer = setInterval(paint, 100);
+    else setRobotAndBodyColors(current['theme.robot'] || 0x22D3EE, current['theme.body'] ?? 0x2B3548);
+  }
+  window.kacaAPI.onPrefsUpdated((p) => { current = p; sync(); });
+  window.kacaAPI.onMascotSleepStart(() => { asleep = true; sync(); });
+  window.kacaAPI.onMascotSleepWake(() => { asleep = false; sync(); });
+  window.kacaAPI.getPrefs().then((p) => { current = p; sync(); });
+})();

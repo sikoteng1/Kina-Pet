@@ -1947,8 +1947,16 @@ const calcState = {
   errorText: null,
   history: [],
   showHistory: false,
-  mode: 'plain' // 'plain' | 'idrToUsd' | 'usdToIdr'
+  mode: 'plain', // 'plain' | 'fx'
+  from: 'USD',
+  to: 'IDR'
 };
+
+const CURRENCIES = {
+  IDR: ['Rupiah', 'Rp'], USD: ['Dolar AS', 'US$'], MYR: ['Ringgit', 'RM'], JPY: ['Yen', '¥'],
+  CNY: ['Yuan', 'CN¥'], SAR: ['Riyal', 'SR'], SGD: ['Dolar SG', 'S$']
+};
+const fxFormat = (value, code) => (code === 'IDR' ? IDFormat.idr(value) : IDFormat.usd(value));
 
 const fxState = {
   rate: null,
@@ -2028,9 +2036,7 @@ function calcSubText() {
 
 function calcConvert(val) {
   if (!fxState.rate || fxState.rate <= 0 || val === null) return null;
-  if (calcState.mode === 'idrToUsd') return val / fxState.rate;
-  if (calcState.mode === 'usdToIdr') return val * fxState.rate;
-  return null;
+  return calcState.mode === 'fx' ? val * fxState.rate : null;
 }
 
 function flashCalcNotice(msg) {
@@ -2117,11 +2123,9 @@ function calcPress(id) {
       let note = null;
       const conv = calcConvert(r);
       if (conv !== null) {
-        const toSym = calcState.mode === 'idrToUsd' ? 'US$' : 'Rp';
-        const fmt = calcState.mode === 'idrToUsd' ? IDFormat.usd(conv) : IDFormat.idr(conv);
-        note = `≈ ${toSym} ${fmt}`;
+        note = `≈ ${CURRENCIES[calcState.to][1]} ${fxFormat(conv, calcState.to)}`;
       }
-      const fromPrefix = calcState.mode === 'idrToUsd' ? 'Rp ' : (calcState.mode === 'usdToIdr' ? 'US$ ' : '');
+      const fromPrefix = calcState.mode === 'fx' ? CURRENCIES[calcState.from][1] + ' ' : '';
       calcState.history.unshift({
         id: 'ch-' + Date.now(),
         expr: fromPrefix + expr,
@@ -2169,19 +2173,20 @@ function renderCalcTab() {
 
   if (calcState.mode === 'plain') {
     disp.innerHTML = `
-      <div style="text-align:right;font-size:13.5px;color:var(--sub-text);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(subTxt)}</div>
-      <div id="calcCopyMain" title="Klik untuk menyalin hasil" style="text-align:right;font-size:${mainTxt.length > 12 ? 28 : 38}px;font-weight:600;color:${calcState.errorText ? 'var(--red)' : '#fff'};cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(mainTxt)}</div>
+      <div class="calc-scroll" style="text-align:right;font-size:13.5px;color:var(--sub-text);min-height:18px;">${esc(subTxt)}</div>
+      <div class="calc-scroll" id="calcCopyMain" title="Klik untuk menyalin hasil" style="text-align:right;font-size:${mainTxt.length > 12 ? 28 : 38}px;font-weight:600;color:${calcState.errorText ? 'var(--red)' : '#fff'};cursor:pointer;">${esc(mainTxt)}</div>
     `;
   } else {
-    const isIdrToUsd = calcState.mode === 'idrToUsd';
     const conv = calcConvert(curVal);
-    const convStr = conv !== null ? (isIdrToUsd ? IDFormat.usd(conv) : IDFormat.idr(conv)) : '—';
+    const convStr = conv !== null ? fxFormat(conv, calcState.to) : '—';
+    const picker = (side) => `<select data-fx="${side}" style="background:#3A3A3C;color:#fff;border:none;border-radius:99px;padding:3px 6px;font-size:12px;font-weight:700;cursor:pointer;">${
+      Object.keys(CURRENCIES).map((c) => `<option value="${c}" ${calcState[side] === c ? 'selected' : ''}>${c} · ${CURRENCIES[c][0]}</option>`).join('')}</select>`;
     disp.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;height:46px;">
-        <span style="background:rgba(255,255,255,0.08);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;">${isIdrToUsd ? '🇮🇩 IDR' : '🇺🇸 USD'}</span>
+        ${picker('from')}
         <div id="calcCopyMain" style="text-align:right;cursor:pointer;min-width:0;flex:1;margin-left:8px;">
-          <div style="font-size:11.5px;color:var(--sub-text);min-height:14px;">${esc(subTxt)}</div>
-          <div style="font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(mainTxt)}</div>
+          <div class="calc-scroll" style="font-size:11.5px;color:var(--sub-text);min-height:14px;">${esc(subTxt)}</div>
+          <div class="calc-scroll" style="font-size:24px;font-weight:600;">${esc(mainTxt)}</div>
         </div>
       </div>
       <div style="position:relative;height:14px;display:flex;align-items:center;">
@@ -2189,15 +2194,14 @@ function renderCalcTab() {
         <button id="calcSwapBtn" class="circle-btn" style="position:absolute;left:18px;width:22px;height:22px;font-size:11px;" title="Tukar arah konversi">⇅</button>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;height:30px;">
-        <span style="background:rgba(255,255,255,0.08);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;">${isIdrToUsd ? '🇺🇸 USD' : '🇮🇩 IDR'}</span>
-        <div id="calcCopyConv" title="Klik untuk menyalin hasil konversi" style="font-size:21px;font-weight:600;color:var(--accent-soft);cursor:pointer;">${convStr}</div>
+        ${picker('to')}
+        <div class="calc-scroll" id="calcCopyConv" title="Klik untuk menyalin hasil konversi" style="flex:1;margin-left:8px;text-align:right;font-size:21px;font-weight:600;color:var(--accent-soft);cursor:pointer;">${convStr}</div>
       </div>
     `;
-    disp.querySelector('#calcSwapBtn')?.addEventListener('click', () => {
-      calcState.mode = calcState.mode === 'idrToUsd' ? 'usdToIdr' : 'idrToUsd';
-      window.kacaAPI.setPref('calc.mode', calcState.mode);
-      renderCalcTab();
+    disp.querySelectorAll('[data-fx]').forEach((sel) => {
+      sel.addEventListener('change', () => setFxPair(sel.getAttribute('data-fx'), sel.value));
     });
+    disp.querySelector('#calcSwapBtn')?.addEventListener('click', () => setFxPair('from', calcState.to));
     disp.querySelector('#calcCopyConv')?.addEventListener('click', () => {
       if (conv === null) return;
       navigator.clipboard.writeText(convStr);
@@ -2212,17 +2216,20 @@ function renderCalcTab() {
     flashCalcNotice('Disalin ' + s);
   });
 
+  // Tampilkan digit terakhir; sisanya bisa digeser
+  disp.querySelectorAll('.calc-scroll').forEach((el) => { el.scrollLeft = el.scrollWidth; });
+
   // FX Rate line
   const rateEl = document.getElementById('fxRateText');
   const statEl = document.getElementById('fxStatusText');
   const dotEl = document.getElementById('fxStatusDot');
   if (fxState.rate) {
-    rateEl.textContent = '1 USD = Rp ' + IDFormat.string(fxState.rate, 2, 2);
+    rateEl.textContent = `1 ${calcState.from} = ${IDFormat.string(fxState.rate, fxState.rate < 1 ? 6 : 2, 2)} ${calcState.to}`;
     const stamp = fxState.updated ? AppCal.headerTime(new Date(fxState.updated)) : '';
     statEl.textContent = fxState.live ? `live · ${stamp} (${fxState.source})` : `harian · ${fxState.source}`;
     dotEl.style.background = fxState.live ? 'var(--mint)' : 'var(--yellow)';
   } else {
-    rateEl.textContent = 'Kurs USD/IDR';
+    rateEl.textContent = `Kurs ${calcState.from}/${calcState.to}`;
     statEl.textContent = fxState.loading ? 'memuat…' : (fxState.failed ? 'offline' : 'belum ada data');
     dotEl.style.background = fxState.failed ? 'var(--red)' : 'var(--sub-text)';
   }
@@ -2296,68 +2303,52 @@ document.getElementById('calcHistoryBtn').addEventListener('click', () => {
   renderCalcTab();
 });
 
-// Multi-source Live FX Fetcher (Yahoo Finance, Wise, ExchangeRate-API, Frankfurter, Currency API)
+// Ganti pasangan mata uang; memilih mata uang yang sama dengan sisi lain berarti tukar
+function setFxPair(side, code) {
+  const other = side === 'from' ? 'to' : 'from';
+  if (calcState[other] === code) calcState[other] = calcState[side];
+  calcState[side] = code;
+  window.kacaAPI.setPref('calc.from', calcState.from);
+  window.kacaAPI.setPref('calc.to', calcState.to);
+  fxState.rate = null;
+  fxState.fetched = null;
+  refreshFXRate();
+}
+
+// Kurs live Yahoo Finance, cadangan harian ExchangeRate-API dan Currency API
 async function refreshFXRate() {
-  if (fxState.loading) return;
-  fxState.loading = true;
+  const from = calcState.from;
+  const to = calcState.to;
+  const pair = from + to;
+  if (fxState.loading === pair) return;
+  fxState.loading = pair;
   renderCalcTab();
 
-  const sane = (r) => (typeof r === 'number' && Number.isFinite(r) && r > 5000 && r < 50000) ? r : null;
+  const sane = (r) => (Number.isFinite(r) && r > 0 ? r : null);
+  const sources = [
+    { url: `https://query1.finance.yahoo.com/v8/finance/chart/${pair}=X?interval=1m&range=1d`, src: 'Yahoo Finance', live: true,
+      pick: (j) => j?.chart?.result?.[0]?.meta?.regularMarketPrice, time: (j) => j?.chart?.result?.[0]?.meta?.regularMarketTime * 1000 },
+    { url: 'https://open.er-api.com/v6/latest/USD', src: 'ExchangeRate-API', pick: (j) => j?.rates?.[to] / j?.rates?.[from] },
+    { url: 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json', src: 'Currency API',
+      pick: (j) => j?.usd?.[to.toLowerCase()] / j?.usd?.[from.toLowerCase()] }
+  ];
   let quote = null;
-
-  // 1. Yahoo Finance
-  try {
-    const raw = await window.kacaAPI.fetchText('https://query1.finance.yahoo.com/v8/finance/chart/USDIDR=X?interval=1m&range=1d');
-    if (raw) {
-      const j = JSON.parse(raw);
-      const meta = j?.chart?.result?.[0]?.meta;
-      const r = sane(Number(meta?.regularMarketPrice));
-      if (r) quote = { rate: r, time: (meta.regularMarketTime ? meta.regularMarketTime * 1000 : Date.now()), source: 'Yahoo Finance', live: true };
-    }
-  } catch {}
-
-  // 2. Wise
-  if (!quote) {
+  for (const s of sources) {
     try {
-      const raw = await window.kacaAPI.fetchText('https://wise.com/rates/live?source=USD&target=IDR');
-      if (raw) {
-        const j = JSON.parse(raw);
-        const r = sane(Number(j?.value));
-        if (r) quote = { rate: r, time: Date.now(), source: 'Wise', live: true };
+      const j = JSON.parse(await window.kacaAPI.fetchText(s.url));
+      const rate = sane(Number(s.pick(j)));
+      if (rate) {
+        quote = { rate, time: (s.time && s.time(j)) || Date.now(), source: s.src, live: Boolean(s.live) };
+        break;
       }
     } catch {}
   }
 
-  // 3. ExchangeRate-API / Frankfurter / Currency API
-  if (!quote) {
-    const fallbacks = [
-      { url: 'https://open.er-api.com/v6/latest/USD', src: 'ExchangeRate-API', pick: (j) => j?.rates?.IDR },
-      { url: 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=IDR', src: 'Frankfurter (ECB)', pick: (j) => j?.rates?.IDR },
-      { url: 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json', src: 'Currency API', pick: (j) => j?.usd?.idr }
-    ];
-    for (const fb of fallbacks) {
-      try {
-        const raw = await window.kacaAPI.fetchText(fb.url);
-        if (raw) {
-          const j = JSON.parse(raw);
-          const r = sane(Number(fb.pick(j)));
-          if (r) {
-            quote = { rate: r, time: Date.now(), source: fb.src, live: false };
-            break;
-          }
-        }
-      } catch {}
-    }
-  }
-
+  if (pair !== calcState.from + calcState.to) return; // pasangan sudah diganti
   fxState.loading = false;
   if (quote) {
-    fxState.rate = quote.rate;
-    fxState.updated = quote.time;
-    fxState.fetched = Date.now();
-    fxState.source = quote.source;
-    fxState.live = quote.live;
-    fxState.failed = false;
+    Object.assign(fxState, { rate: quote.rate, updated: quote.time, fetched: Date.now(), source: quote.source, live: quote.live, failed: false });
+    window.kacaAPI.setPref('fx.pair', pair);
     window.kacaAPI.setPref('fx.rate', quote.rate);
     window.kacaAPI.setPref('fx.time', quote.time);
     window.kacaAPI.setPref('fx.source', quote.source);
@@ -3283,6 +3274,16 @@ document.getElementById('setCityInput').addEventListener('keydown', async (e) =>
   }
 });
 document.getElementById('sleepAppBtn').addEventListener('click', () => window.kacaAPI.sleepApp());
+const updStatusText = document.getElementById('updStatusText');
+document.getElementById('updCheckBtn').addEventListener('click', async () => {
+  updStatusText.textContent = 'Checking...';
+  const r = await window.kacaAPI.checkUpdate();
+  if (!r.ok) updStatusText.textContent = 'Gagal mengecek. Periksa koneksi internet.';
+  else if (r.newer) updStatusText.textContent = `Versi ${r.latest} tersedia (terpasang ${r.current}).`;
+  else updStatusText.textContent = `Sudah terbaru (${r.current}, rilis terakhir ${r.latest}).`;
+});
+document.getElementById('updOpenBtn').addEventListener('click', () => window.kacaAPI.openReleases());
+
 const quitAppBtn = document.getElementById('quitAppBtn');
 if (quitAppBtn) {
   quitAppBtn.addEventListener('click', () => window.kacaAPI.quitApp());
@@ -3394,7 +3395,7 @@ window.addEventListener('keydown', (e) => {
       if (v !== null) {
         const conv = calcConvert(v);
         const s = (calcState.mode !== 'plain' && conv !== null)
-          ? (calcState.mode === 'idrToUsd' ? IDFormat.usd(conv) : IDFormat.idr(conv))
+          ? fxFormat(conv, calcState.to)
           : IDFormat.string(v);
         navigator.clipboard.writeText(s);
         flashCalcNotice('Disalin ' + s);
@@ -3509,11 +3510,13 @@ async function bootstrap() {
   applyThemeFromPrefs();
 
   activeTab = prefs['hub.page'] || 'tasks';
-  calcState.mode = prefs['calc.mode'] || 'plain';
+  calcState.mode = (prefs['calc.mode'] || 'plain') === 'plain' ? 'plain' : 'fx';
+  calcState.from = CURRENCIES[prefs['calc.from']] ? prefs['calc.from'] : 'USD';
+  calcState.to = CURRENCIES[prefs['calc.to']] ? prefs['calc.to'] : 'IDR';
   ambientState.volume = Number(prefs['amb.volume']) || 0.5;
   document.getElementById('ambientVolSlider').value = ambientState.volume;
 
-  if (prefs['fx.rate'] > 0) {
+  if (prefs['fx.rate'] > 0 && (prefs['fx.pair'] || 'USDIDR') === calcState.from + calcState.to) {
     fxState.rate = prefs['fx.rate'];
     fxState.updated = prefs['fx.time'];
     fxState.source = prefs['fx.source'] || '';
@@ -3601,3 +3604,82 @@ window.kacaAPI.onPrefsUpdated((newPrefs) => {
 });
 
 bootstrap();
+
+// Geser angka kalkulator dengan roda mouse atau tarik
+(() => {
+  const area = document.getElementById('calcDisplayArea');
+  let drag = null;
+  area.addEventListener('wheel', (e) => {
+    const el = e.target.closest('.calc-scroll');
+    if (!el) return;
+    e.preventDefault();
+    el.scrollLeft += e.deltaX || e.deltaY;
+  }, { passive: false });
+  area.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.calc-scroll');
+    drag = el ? { el, x: e.clientX, left: el.scrollLeft, moved: false } : null;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || !e.buttons) return;
+    if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
+    drag.el.scrollLeft = drag.left - (e.clientX - drag.x);
+  });
+  // Selesai menarik jangan dianggap klik salin
+  area.addEventListener('click', (e) => {
+    if (drag && drag.moved) e.stopPropagation();
+    drag = null;
+  }, true);
+})();
+
+// Mode pelangi di Hub
+(() => {
+  const toggle = document.getElementById('setRgbToggle');
+  const speed = document.getElementById('setRgbSpeed');
+  const boxes = [...document.querySelectorAll('[data-rgbtarget]')];
+  let timer = null;
+  let sig = '';
+
+  function paint() {
+    const c = KinaRGB.settings(prefs);
+    if (document.hidden || !c.targets.includes('widget')) return;
+    const color = KinaRGB.color(c.period, 55);
+    const root = document.documentElement.style;
+    root.setProperty('--accent', intToHex(color));
+    root.setProperty('--accent-soft', lighterColor(color));
+    root.setProperty('--on-accent', isLightHex(color) ? '#111113' : '#FFFFFF');
+  }
+
+  function sync() {
+    const c = KinaRGB.settings(prefs);
+    toggle.checked = c.on;
+    boxes.forEach((b) => { b.checked = c.targets.includes(b.dataset.rgbtarget); });
+    speed.value = String(32 - c.period); // geser ke kanan = lebih cepat
+    document.getElementById('rgbSpeedText').textContent = `Kecepatan: ${c.period} detik per putaran`;
+    const next = `${c.on}|${c.targets}`;
+    if (next !== sig) {
+      sig = next;
+      applyThemeFromPrefs();
+    }
+    clearInterval(timer);
+    if (c.on) timer = setInterval(paint, 80);
+  }
+
+  async function save(key, value) {
+    prefs = await window.kacaAPI.setPref(key, value);
+    sync();
+  }
+  toggle.addEventListener('change', () => save('rgb.on', toggle.checked));
+  speed.addEventListener('change', () => save('rgb.period', 32 - Number(speed.value)));
+  boxes.forEach((b) => b.addEventListener('change', () => save('rgb.targets', boxes.filter((x) => x.checked).map((x) => x.dataset.rgbtarget))));
+  window.kacaAPI.onPrefsUpdated((p) => { prefs = p; sync(); });
+  window.kacaAPI.getPrefs().then((p) => { prefs = p; sync(); });
+})();
+
+// Waktu lepas jendela genie
+(() => {
+  const sel = document.getElementById('setGenieIdle');
+  const show = (p) => { sel.value = String(p['genie.idleSec'] || 60); };
+  sel.addEventListener('change', async () => { prefs = await window.kacaAPI.setPref('genie.idleSec', Number(sel.value)); });
+  window.kacaAPI.onPrefsUpdated(show);
+  window.kacaAPI.getPrefs().then(show);
+})();

@@ -49,6 +49,10 @@ contextBridge.exposeInMainWorld('kacaAPI', {
   setHubTab: (tab, expanded) => ipcRenderer.send('hub:set-tab', { tab, expanded }),
   setCapsuleDrag: (dragging) => ipcRenderer.send('hub:capsule-drag', Boolean(dragging)),
 
+  // Cek versi (membuka GitHub Releases, tanpa hot-update)
+  checkUpdate: () => ipcRenderer.invoke('app:check-update'),
+  openReleases: () => ipcRenderer.invoke('app:open-releases'),
+
   // Hub Listeners
   onHubPrepareOpen: (cb) => ipcRenderer.on('hub:prepare-open', (_e, d) => cb(d)),
   hubPrepared: (reqId) => ipcRenderer.send('hub:prepared', reqId),

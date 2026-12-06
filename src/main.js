@@ -22,6 +22,22 @@ const { spawn, execFileSync } = require('child_process');
 const { createStorage } = require('./storage');
 const { isStorageFile, isShelfFile, fetchUrlText } = require('./guards');
 
+// Cek versi saja: tidak mengunduh atau menimpa kode apa pun
+const RELEASES_PAGE = 'https://github.com/sikoteng1/Kina-Pet/releases';
+ipcMain.handle('app:check-update', async () => {
+  const current = require('./version.json').version;
+  try {
+    const body = await fetchUrlText('https://api.github.com/repos/sikoteng1/Kina-Pet/releases/latest');
+    const latest = String(JSON.parse(body).tag_name || '').replace(/^v/i, '');
+    if (!/^\d+\.\d+\.\d+$/.test(latest)) return { ok: false, current };
+    const newer = latest.localeCompare(current, undefined, { numeric: true }) > 0;
+    return { ok: true, current, latest, newer };
+  } catch {
+    return { ok: false, current };
+  }
+});
+ipcMain.handle('app:open-releases', () => shell.openExternal(RELEASES_PAGE));
+
 // Halaman lokal tidak boleh berpindah alamat atau membuka window baru
 app.on('web-contents-created', (_e, contents) => {
   contents.on('will-navigate', (event) => event.preventDefault());
@@ -42,7 +58,7 @@ app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess
 // ------------------------------------------------------------
 //  Path Shortcut YouTube Music Desktop App Lokal (NovusTheory)
 // ------------------------------------------------------------
-const YTM_SHORTCUT_PATH = 'C:\\Users\\Asus\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\NovusTheory\\YouTube Music Desktop App.lnk';
+const YTM_SHORTCUT_PATH = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'NovusTheory', 'YouTube Music Desktop App.lnk');
 
 // ------------------------------------------------------------
 //  Direktori Penyimpanan Lokal (Di dalam folder project/app KinaData)
@@ -98,6 +114,7 @@ const defaultPrefs = {
   'hub.pinned': false,
   'hub.quickSliders': true,
   'anim.genie': true,
+  'genie.idleSec': 60,
   'mascot.visible': true,
   'mascot.scale': 1.0,
   'mascot.animSpeed': 0.85,
@@ -580,7 +597,31 @@ function createGenieWindow() {
   genieWindow.setIgnoreMouseEvents(true);
   genieWindow.setAlwaysOnTop(true, 'pop-up-menu', 1);
   genieWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  genieWindow.loadFile(path.join(__dirname, 'genie.html'));
+  genieReady = genieWindow.loadFile(path.join(__dirname, 'genie.html')).catch((err) => log(`Genie gagal dimuat: ${err.message}`));
+  scheduleGenieRelease();
+}
+
+// Jendela genie hanya hidup saat dipakai: dilepas setelah menganggur (5/30/60 detik) untuk hemat RAM
+let genieReady = null;
+let genieIdleTimer = null;
+
+function scheduleGenieRelease() {
+  clearTimeout(genieIdleTimer);
+  genieIdleTimer = setTimeout(() => {
+    if (hubState.isOpening || hubState.isClosing) return scheduleGenieRelease();
+    if (genieWindow && !genieWindow.isDestroyed()) genieWindow.destroy();
+    genieWindow = null;
+  }, ([5, 30, 60].includes(prefs['genie.idleSec']) ? prefs['genie.idleSec'] : 60) * 1000);
+}
+
+async function ensureGenieWindow() {
+  if (!genieWindow || genieWindow.isDestroyed()) {
+    createGenieWindow();
+    await genieReady;
+    return;
+  }
+  scheduleGenieRelease();
+  await genieReady;
 }
 
 function sendToMascot(channel, payload) {
@@ -1010,7 +1051,8 @@ function genieCapsuleTargetScreenRect(capR) {
   const s = Number(prefs['mascot.scale']) || 1.0;
   const box = mascotVisualBox();
   const cx = box.x + 62 * s;
-  const cy = capsuleRect.growsUp ? (box.y + 38 * s) : (box.y + 118 * s);
+  // Ujung corong di tengah badan agar muncul dari belakang Kina, bukan dari telinga
+  const cy = box.y + 90 * s;
   return {
     x: cx - 14 * s,
     y: cy - 1,
@@ -1179,9 +1221,8 @@ async function openHub(targetTab) {
     return;
   }
 
-  if (!genieWindow || genieWindow.isDestroyed()) {
-    createGenieWindow();
-  }
+  await ensureGenieWindow();
+  if (!hubState.isOpening) return;
 
   // Siapkan konten di opacity 0 dulu agar compositor menggambar frame bersih 100%
   hubWindow.setOpacity(0);
@@ -1302,9 +1343,8 @@ async function closeHub() {
     return;
   }
 
-  if (!genieWindow || genieWindow.isDestroyed()) {
-    createGenieWindow();
-  }
+  await ensureGenieWindow();
+  if (!hubState.isClosing) return;
 
   const { cr, hubDataUrl, capR, capDataUrl } = await captureGenieSnapshots();
   const targetRect = genieTargetScreenRect();
@@ -2513,6 +2553,7 @@ ipcMain.handle('storage:save', (_e, fileName, data) => (isStorageFile(fileName) 
 ipcMain.handle('prefs:get-all', () => prefs);
 ipcMain.handle('prefs:set', (_e, key, value) => {
   setPref(key, value);
+  if (key === 'genie.idleSec') scheduleGenieRelease();
   if (key === 'agy.react' && !value) {
     clearAgyTimers();
     agyMode = 'idle';

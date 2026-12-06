@@ -317,11 +317,10 @@
 
           <div class="mode-segmented">
             <button class="mode-seg-btn active" data-calcmode="plain">Biasa</button>
-            <button class="mode-seg-btn" data-calcmode="idrToUsd">Rp → US$</button>
-            <button class="mode-seg-btn" data-calcmode="usdToIdr">US$ → Rp</button>
+            <button class="mode-seg-btn" data-calcmode="fx">Kurs mata uang</button>
           </div>
 
-          <div class="calc-display" id="calcDisplayArea"></div>
+          <div class="calc-display swipe-block" id="calcDisplayArea"></div>
 
           <div style="display:flex;align-items:center;gap:6px;height:18px;">
             <span id="fxStatusDot" style="width:6px;height:6px;border-radius:50%;background:var(--sub-text);"></span>
@@ -572,6 +571,19 @@
                 </div>
               </div>
 
+              <label style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;">
+                <span>🌈 Mode pelangi (RGB)</span><input type="checkbox" id="setRgbToggle" />
+              </label>
+              <div style="display:flex;gap:12px;font-size:11.5px;">
+                <label><input type="checkbox" data-rgbtarget="widget" /> Widget</label>
+                <label><input type="checkbox" data-rgbtarget="robot" /> Outline</label>
+                <label><input type="checkbox" data-rgbtarget="body" /> Body</label>
+              </div>
+              <div class="swipe-block">
+                <div style="font-size:11px;color:var(--sub-text);" id="rgbSpeedText"></div>
+                <input type="range" id="setRgbSpeed" min="2" max="30" style="width:100%;" />
+              </div>
+
               <div style="display:flex;align-items:center;gap:8px;margin-top:2px;">
                 <span id="themeSaveStatus" style="font-size:11px;color:var(--mint);"></span>
                 <div class="spacer"></div>
@@ -608,6 +620,14 @@
               <label class="setting-row">
                 <span>Animasi liquid saat buka/tutup</span>
                 <input type="checkbox" id="setGenieToggle" checked />
+              </label>
+              <label class="setting-row" title="Makin cepat makin hemat RAM; buka pertama setelahnya menyiapkan animasi lagi">
+                <span>Lepas memori animasi setelah</span>
+                <select id="setGenieIdle" style="background:var(--row-hover);color:#fff;border:none;border-radius:7px;padding:3px 6px;">
+                  <option value="5">5 detik</option>
+                  <option value="30">30 detik</option>
+                  <option value="60">60 detik</option>
+                </select>
               </label>
               <label class="setting-row">
                 <span>Reaksi saat Antigravity bekerja</span>
@@ -669,6 +689,16 @@
               <span id="setCityCurrent" style="font-size:11px;color:var(--sub-text);">Tekan Enter untuk menyimpan. Sekarang: Jakarta</span>
             </div>
 
+            <!-- Pembaruan -->
+            <div class="card-box" style="display:flex;flex-direction:column;gap:8px;">
+              <div class="section-title">🔄 Pembaruan</div>
+              <div id="updStatusText" style="font-size:11.5px;color:var(--sub-text);line-height:1.35;">Cek versi terbaru. Pemasangan dilakukan lewat installer.</div>
+              <div style="display:flex;gap:8px;">
+                <button class="pill-btn soft" id="updCheckBtn" style="flex:1;">Cek Pembaruan</button>
+                <button class="pill-btn soft" id="updOpenBtn" style="flex:1;">Buka Halaman Rilis</button>
+              </div>
+            </div>
+
             <!-- Pintasan -->
             <div class="card-box" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
               <div class="section-title">⌨ Pintasan</div>
@@ -717,6 +747,7 @@
 
   <script src="audio_dsp.js"></script>
   <script src="nlp_calc.js"></script>
+  <script src="rgb.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

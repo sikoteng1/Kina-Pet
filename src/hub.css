@@ -1101,6 +1101,14 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
 }
+.calc-scroll {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow-x: auto;
+  cursor: grab;
+}
+.calc-scroll::-webkit-scrollbar { display: none; }
 .calc-keypad {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1421,7 +1429,6 @@ html, body {
   opacity: 1;
   will-change: transform, opacity;
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
 #quickCapsule.no-anim {
   transition: none !important;
